@@ -17,6 +17,7 @@ A self-contained, offline Japanese course: study materials, a 31-week N5 plan, l
 | `Beginning Japanese for Professionals_ Book 1.pdf` | Optional textbook, used for dialogs |
 | `kanjibookjlptn5.pdf` | The first 103 kanji (N5) |
 | `Learn Hiragana_ Tofugu's Ultimate Guide.pdf`, `Hiragana-and-Katakana-booklet.pdf`, `printable-hiragana-chart.pdf`, `Practice_sheet_Hiragana.pdf` | Kana learning and practice |
+| `kana-cheatsheet.pdf` / `.html` | Printable 3-page kana cheatsheet: hiragana + katakana charts with memory hooks and stroke counts, Tofugu guide page numbers, rules, look-alikes. Rebuild: `npm run cheatsheet` |
 | `jap/` | Kana starter pack: flash cards, writing sheets, self-quiz, 600 names in katakana |
 | `N5V/G/R/L.pdf`, `N5Q1–4.mp3`, `N5Sample.mp3`, `N5answer.pdf`, `N5-mondai.pdf` | Official JLPT N5 sample test and audio |
 | `The Complete Japanese Learning Roadmap…md` | Background research on methods and resources |
