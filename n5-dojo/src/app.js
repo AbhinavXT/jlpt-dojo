@@ -439,7 +439,7 @@ VIEWS.lesson = () => {
   const t = ITEMS[LESSON[0]].type; let body = "";
   if (t === "kana") {
     const it0 = ITEMS[LESSON[0]];
-    body = `<p class="muted">${esc(it0.gname)} · ${it0.script === "h" ? "Hiragana" : "Katakana"}. Tap a character to replay its stroke order. Say each one aloud, then trace it once. More mnemonics: ${it0.script === "h" ? `<a href="${href(F.tofugu)}" target="_blank">Tofugu guide</a>` : `<a href="${href(F.booklet)}" target="_blank">kana booklet</a>`}.</p>
+    body = `<p class="muted">${esc(it0.gname)} · ${it0.script === "h" ? "Hiragana" : "Katakana"}. Tap a character to replay its stroke order. Say each one aloud, then trace it once. More mnemonics: ${it0.script === "h" ? `<a href="${href(F.tofugu)}" target="_blank">Tofugu guide</a>` : `<a href="${href(F.booklet)}" target="_blank">kana booklet</a>`} · <a href="${href(F.cheat)}" target="_blank">printable cheatsheet</a>.</p>
       ${LESSON.map(id => { const i = ITEMS[id]; return `<div class="krow">${STROKES[i.ch] ? strokeSVG(i.ch) : `<div class="jp xl kbig">${i.ch}</div>`}<div><div class="jp lg"><b>${i.ch}</b> = <b>${i.r}</b> ${sayBtn(i.ch)}${STROKES[i.ch] ? ` <button class="btn ghost sm" data-act="pad" data-ch="${esc(i.ch)}">&#9998; practise writing</button>` : ""}</div><div class="small muted">${esc(mnemo(i.ch))}</div></div></div>`; }).join("")}
       ${KANA_NOTES[it0.grp] ? `<div class="note">${esc(KANA_NOTES[it0.grp])}</div>` : ""}`;
   } else if (t === "vocab") {
@@ -585,7 +585,7 @@ VIEWS.browse = (tab = "vocab", lvArg) => {
   const st = id => { const c = S.cards[id]; return !c ? "s-new" : c.ivl >= 21 ? "s-mature" : c.ivl >= 1 ? "s-known" : "s-learn"; };
   let body = "";
   if (tab === "kana") {
-    body = ["h", "k"].map(sc => `<h3>${sc === "h" ? "Hiragana" : "Katakana"}</h3>` + KANA_GROUPS.map(g =>
+    body = `<p class="small"><a class="btn ghost sm" href="${href(F.cheat)}" target="_blank" rel="noopener">Printable kana cheatsheet (PDF)</a> chart with memory hooks, Tofugu page numbers, rules and look-alikes</p>` + ["h", "k"].map(sc => `<h3>${sc === "h" ? "Hiragana" : "Katakana"}</h3>` + KANA_GROUPS.map(g =>
       `<div class="small muted">${esc(g.name)}</div><div class="kgrid sm">${g.rows.map(r => { const id = `k${sc}:${sc === "h" ? r[0] : r[1]}`;
         return `<a class="kcell ${st(id)}" href="#kana/${encodeURIComponent(ITEMS[id].ch)}"><div class="jp lg">${ITEMS[id].ch}</div><div class="small">${r[2]}</div></a>`; }).join("")}</div>`).join("")).join("");
   } else if (tab === "vocab") body = `<input id="vq" class="search" placeholder="Search N${lv}: romaji, kana, kanji or English" autocomplete="off"><label class="small chk"><input type="checkbox" id="vall"> search all levels</label><div id="vlist"></div>`;

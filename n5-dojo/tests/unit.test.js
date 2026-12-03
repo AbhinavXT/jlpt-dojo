@@ -167,5 +167,12 @@ t("phrases and starter sentences", () => {
   ok(sen.s.filter(x => !/\[/.test(x[0])).length > 300, "kana-only starter sentences exist");
 });
 
+t("kana cheatsheet builds with every hook and links real files", () => {
+  require("child_process").execFileSync("python3", [path.join(__dirname, "..", "build_cheatsheet.py")]);
+  const h = fs.readFileSync(path.join(__dirname, "..", "..", "kana-cheatsheet.html"), "utf8");
+  Object.entries(D.MNEMO).forEach(([k]) => ok(h.includes(`<div class="k">${k}</div>`), "cheatsheet missing " + k));
+  ok(h.includes("pp. 43–48") && h.includes("Katakana cheatsheet"), "sections");
+  ok(fs.existsSync(path.join(__dirname, "..", "..", "kana-cheatsheet.pdf")), "PDF present");
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

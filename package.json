@@ -8,7 +8,8 @@
     "test": "node n5-dojo/tests/unit.test.js",
     "e2e": "node n5-dojo/tests/e2e.js",
     "check": "python3 n5-dojo/build.py && node n5-dojo/tests/unit.test.js && node n5-dojo/tests/e2e.js",
-    "fetch-data": "python3 n5-dojo/fetch_data.py"
+    "fetch-data": "python3 n5-dojo/fetch_data.py",
+    "cheatsheet": "python3 n5-dojo/build_cheatsheet.py && node n5-dojo/make_cheatsheet_pdf.js"
   },
   "devDependencies": {
     "playwright": "1.49.1"

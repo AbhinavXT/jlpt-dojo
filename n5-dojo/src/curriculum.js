@@ -16,6 +16,7 @@ const PHASES = [
 ];
 const F = { // files in japanese/ (relative to n5-dojo.html)
   tofugu: "Learn Hiragana_ Tofugu's Ultimate Guide.pdf",
+  cheat: "kana-cheatsheet.pdf",
   booklet: "Hiragana-and-Katakana-booklet.pdf",
   chart: "printable-hiragana-chart.pdf",
   hsheet: "Practice_sheet_Hiragana.pdf",
@@ -35,6 +36,7 @@ const F = { // files in japanese/ (relative to n5-dojo.html)
 // Task strings: [label, optional file]. Kept short; the app adds the auto-scheduled items for the week.
 const WEEKS = {
   1: [["Read the Tofugu hiragana guide for each day's rows (mnemonics)", F.tofugu],
+      ["Print the kana cheatsheet: chart with hooks, Tofugu page numbers, rules, look-alikes", F.cheat],
       ["Write each new hiragana 10x: Hiragana Writing Practice 1", F.hw(1)],
       ["Hiragana Writing Practice 2", F.hw(2)],["Hiragana Writing Practice 3", F.hw(3)],
       ["Print and cut the hiragana flash cards (fronts + backs)", F.hfc],

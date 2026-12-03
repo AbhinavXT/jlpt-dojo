@@ -10,13 +10,13 @@ const MNEMO = {
 "く":"The open beak of a cuckoo: ku.",
 "け":"A keg leaning against a post: ke.",
 "こ":"Two coins stacked with a gap: ko.",
-"さ":"A samurai's tilted sword over a curved scabbard: sa.",
+"さ":"A samurai's tilted sword over a curved scabbard (bottom bulges left, like a c): sa.",
 "し":"A fishing hook. She is fishing: shi.",
 "す":"A rope with a loop, a swing: su.",
 "せ":"Someone saying \"say!\" with one arm up and a wide-open mouth: se.",
 "そ":"A zig-zag of thread you sew with: so.",
 "た":"Looks like the letters t + a written together: ta.",
-"ち":"A cheerleader's number 5, flipped: chi.",
+"ち":"Looks like the number 5 (bottom bulges right), a cheerleader's 5: chi.",
 "つ":"A single wave rolling in: tsu(nami).",
 "て":"A tennis racket swinging out: te.",
 "と":"A toe with a thorn stuck in it: to.",
@@ -92,4 +92,25 @@ const MNEMO = {
 "ワ":"A wine glass: wa.",
 "ヲ":"ヲ is wo, almost only used as a particle (in katakana text).",
 "ン":"n: the long stroke goes UP from the bottom left (ソ falls down)."
+};
+// Ultra-short hooks for charts and the printable cheatsheet
+const MNEMO_SHORT = {
+"あ":"acrobat swings: Ah!","い":"two eels: ee","う":"bow and groan: oof","え":"dancer kicks: eh!","お":"ball flies off: oh!",
+"か":"karate chop: ka!","き":"key with 2 teeth","く":"cuckoo beak","け":"keg by a post","こ":"two coins",
+"さ":"tilted samurai sword","し":"fishing hook: she","す":"rope swing: su","せ":"arm up: say!","そ":"sewing zig-zag",
+"た":"t + a","ち":"looks like a 5: cheer","つ":"one wave: tsunami","て":"tennis racket","と":"toe with a thorn",
+"な":"knot under a cross","に":"knee by a post","ぬ":"noodles, loop end","ね":"cat (neko) tail loop","の":"a 'no' sign",
+"は":"post + laugh: ha","ひ":"big grin: hee","ふ":"Fuji + clouds","へ":"little hill: heh","ほ":"house + chimney",
+"ま":"mama, baby loop","み":"scribbled 21: me","む":"cow: moo","め":"eye, no loop","も":"hook + 2 worms: more",
+"や":"yak horn","ゆ":"fish in a U-bend","よ":"yo-yo on a finger","ら":"singer: la","り":"reeds by a river",
+"る":"road ends in a loop","れ":"runner reaching","ろ":"road, no loop","わ":"ね without the loop: wah","を":"rider: whoa! (o)","ん":"cursive n",
+"ア":"axe","イ":"easel","ウ":"う with a roof","エ":"I-beam","オ":"opera singer, arms wide",
+"カ":"か minus the spark","キ":"key","ク":"cook's hook","ケ":"wonky K","コ":"a corner",
+"サ":"saddle on posts","シ":"dots left, stroke UP","ス":"swing seat","セ":"like せ","ソ":"stroke falls DOWN",
+"タ":"ク + a slash","チ":"cheer stick","ツ":"dots on top, falls DOWN","テ":"telephone pole","ト":"totem pole",
+"ナ":"knife","ニ":"二: two lines (ni)","ヌ":"chopsticks","ネ":"net with a hook","ノ":"one stroke: no",
+"ハ":"spreading: ha ha","ヒ":"heel","フ":"Fuji's slope","ヘ":"same as へ","ホ":"holy cross",
+"マ":"mama's apron","ミ":"三: three lines (mi)","ム":"cow's head: moo","メ":"X marks the spot","モ":"like も",
+"ヤ":"like や","ユ":"U-turn","ヨ":"boxy yo-yo","ラ":"ら with a lid","リ":"like り",
+"ル":"two roots","レ":"tick mark ✓","ロ":"口: a square","ワ":"wine glass","ヲ":"wo (particle)","ン":"stroke goes UP (≠ソ)"
 };
