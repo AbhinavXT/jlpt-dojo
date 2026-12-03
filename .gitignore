@@ -9,3 +9,4 @@ shots/
 # n5-dojo/progress/*.json
 
 .cache/
+sh[0-9]*/
