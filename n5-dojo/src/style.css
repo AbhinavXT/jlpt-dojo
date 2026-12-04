@@ -194,3 +194,15 @@ ruby rt{font-size:.55em;color:var(--muted)}
 .card.start{border-color:var(--accent)}
 ol.steps{padding-left:20px;margin:6px 0}ol.steps li{margin:8px 0}ol.steps li.done{color:var(--muted);text-decoration:line-through}ol.steps li.done a{color:var(--muted)}
 .tbtn.locked{opacity:.65}
+/* Watch: learn from an episode */
+.wvid{width:100%;max-height:45vh;background:#000;border-radius:10px;display:block}
+.wlines{position:relative;max-height:55vh;overflow:auto;margin-top:10px}
+.wl{padding:10px;border:2px solid transparent;border-bottom:1px solid var(--line);border-radius:10px;cursor:pointer}
+.wl.on{border-color:var(--accent)}
+.wl .en{color:var(--muted);font-size:15px;margin-top:4px}
+.toks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-end}
+.tok{display:inline-flex;flex-direction:column;align-items:center;font-size:22px;line-height:1.2;padding:2px 3px;border-radius:6px}
+.tok small{font-size:12px;color:var(--muted)}
+.tok.d{border-bottom:3px solid var(--mid);cursor:pointer}.tok.d:hover{background:var(--surface2)}
+.tok.known{border-bottom-color:var(--ok);color:var(--ok)}
+.wpop{margin-top:10px}

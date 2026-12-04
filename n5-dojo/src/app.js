@@ -1286,5 +1286,61 @@ function doImport(txt) {
 }
 ACTS.reset = () => { if (prompt('Type "reset" to delete all progress in this browser.') === "reset") { localStorage.removeItem(KEY); S = DEFAULTS(); save(); computeUnlocks(); go("#today"); } };
 
+// ---- Watch: learn from an episode (video + Japanese subtitles, optional English) ----
+const PARTICLES = { は: ["wa", "topic marker"], が: ["ga", "subject marker"], を: ["o", "object marker"], に: ["ni", "to / at / in"], で: ["de", "at / by means of"], へ: ["e", "toward"],
+  と: ["to", "and / with"], も: ["mo", "also"], の: ["no", "possessive ('s)"], や: ["ya", "and (among others)"], か: ["ka", "question marker"], ね: ["ne", "isn't it? (seeks agreement)"],
+  よ: ["yo", "I tell you (emphasis)"], な: ["na", "emphasis / don't"], から: ["kara", "from / because"], まで: ["made", "until"], より: ["yori", "than"], って: ["tte", "quote / topic (casual)"],
+  です: ["desu", "is / am (polite)"], でした: ["deshita", "was (polite)"], ます: ["masu", "polite verb ending"], ました: ["mashita", "polite past ending"], だ: ["da", "is (casual)"], だった: ["datta", "was (casual)"] };
+let SURFACE = null; // surface form → vocab item, easiest and most frequent first
+const wLook = s => {
+  if (!SURFACE) { SURFACE = {}; ALL("vocab").forEach(id => { const i = ITEMS[id]; for (const f of [i.w, i.r]) { const k = f.replace(/[～〜]/g, ""); if (k && !SURFACE[k] && (f === i.w || [...k].length > 1)) SURFACE[k] = i; } }); }
+  return PARTICLES[s] ? { p: s } : SURFACE[s];
+};
+const W = { url: "", name: "", jp: [], en: [], cur: -1 }; // kept for this session only; files are never copied or uploaded
+function wTok(x) {
+  if (!x.jp && !x.it) return `<span class="tok">${esc(x.t)}</span>`;
+  const r = x.it ? (x.it.p ? PARTICLES[x.it.p][0] : IME.toRomaji(x.it.r)) : /[一-龯々]/.test(x.t) ? "" : IME.toRomaji(x.t);
+  const known = x.it && x.it.id && S.cards[x.it.id] && S.cards[x.it.id].reps;
+  return `<span class="tok ${x.it ? "d" : ""} ${known ? "known" : ""}" ${x.it ? `data-wt="${esc(x.it.id || "p:" + x.it.p)}"` : ""}><small>${esc(r) || "&nbsp;"}</small><span class="jp">${esc(x.t)}</span></span>`;
+}
+function wLines() {
+  const en = SUBS.align(W.jp, W.en);
+  $("#wlines").innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><div class="toks">${SUBS.segment(c.t, wLook).map(wTok).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
+    || `<p class="muted small">Pick a Japanese subtitle file to see the lines.</p>`;
+}
+function wWord(key) {
+  const box = $("#wword");
+  if (key.startsWith("p:")) { const p = key.slice(2); box.innerHTML = `<div class="note"><b class="jp lg">${esc(p)}</b> <span class="muted">${PARTICLES[p][0]}</span> · ${esc(PARTICLES[p][1])}</div>`; return; }
+  const it = ITEMS[key], c = S.cards[key];
+  box.innerHTML = `<div class="note"><b class="jp lg">${esc(it.w)}</b> <span class="jp">${it.w !== it.r ? esc(it.r) : ""}</span> <span class="muted">${esc(IME.toRomaji(it.r))}</span> ${sayBtn(it.r)} <span class="tag">N${it.lv}</span>
+    <div>${esc(it.e)}</div><div class="bar">${c ? `<span class="small muted">In your cards${c.reps ? "" : " (new)"}</span>` : `<button class="btn sm" data-act="wadd" data-id="${esc(key)}">+ Add to my cards</button>`}</div></div>`;
+}
+ACTS.wadd = d => { introduce(d.id); save(); wWord(d.id); };
+VIEWS.watch = () => {
+  app().innerHTML = `<section class="card"><h2>Watch</h2>
+    <p class="muted small">Learn from an episode. Pick the video and its <b>Japanese</b> subtitle file (.srt, .vtt or .ass), plus an English subtitle file if you want translations. The files stay on this device. Tap a line to replay it; tap an underlined word to see its meaning.</p>
+    <div class="bar"><label class="btn ghost sm">Video<input type="file" id="wfv" accept="video/*,.mkv" hidden></label><label class="btn ghost sm">Japanese subs<input type="file" id="wfj" accept=".srt,.vtt,.ass,.ssa" hidden></label><label class="btn ghost sm">English subs<input type="file" id="wfe" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+    <span class="small muted" id="wstat"></span></div>
+    <video id="wvid" class="wvid" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video><div id="wword" class="wpop"></div><div id="wlines" class="wlines"></div></section>`;
+  const v = $("#wvid"), stat = () => ($("#wstat").textContent = [W.name, W.jp.length && `${W.jp.length} lines`, W.en.length && "English ✓"].filter(Boolean).join(" · "));
+  const readSubs = (inp, key) => inp.addEventListener("change", async () => {
+    const f = inp.files[0]; if (!f) return; W[key] = SUBS.parse(await f.text());
+    if (!W[key].length) alert("No subtitle lines found in that file."); W.cur = -1; wLines(); stat();
+  });
+  readSubs($("#wfj"), "jp"); readSubs($("#wfe"), "en");
+  $("#wfv").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (W.url) URL.revokeObjectURL(W.url); W.url = URL.createObjectURL(f); W.name = f.name; v.src = W.url; v.hidden = false; stat(); });
+  v.addEventListener("error", () => { if (W.url) $("#wstat").textContent = "This browser can't play that video. Try .mp4 or .webm."; });
+  v.addEventListener("timeupdate", () => {
+    const t = v.currentTime; let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s <= t; k++) if (t < W.jp[k].e) i = k;
+    if (i === W.cur) return; W.cur = i; const box = $("#wlines"); $$(".wl.on", box).forEach(e => e.classList.toggle("on", false));
+    const el = i >= 0 && box.querySelector(`[data-i="${i}"]`); if (el) { el.classList.add("on"); box.scrollTop = el.offsetTop - 60; }
+  });
+  $("#wlines").addEventListener("click", e => {
+    const tk = e.target.closest("[data-wt]"); if (tk) { wWord(tk.dataset.wt); return; }
+    const l = e.target.closest(".wl"); if (l && W.url) { v.currentTime = W.jp[+l.dataset.i].s; v.play(); }
+  });
+  wLines(); stat();
+};
+
 // ---------- boot ----------
 render();
