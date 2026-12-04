@@ -85,7 +85,51 @@ const IME = (() => {
   const hira2kata = s => String(s).replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
   /** Normalise any answer (romaji, kana, mixed) to hiragana for comparison. */
   const norm = s => kata2hira(toKana(String(s).trim().replace(/[\s　]/g, ""))).replace(/[。、．,.!?！？]/g, "");
-  return { toKana, kata2hira, hira2kata, norm };
+  // kana → Hepburn romaji: reverse of T (first key wins, so "shi" beats "si"); っ doubles the next consonant
+  const R = {}; for (const [k, v] of Object.entries(T)) if (!(v in R) && /^[a-z]+$|^-$/.test(k)) R[v] = k;
+  function toRomaji(kana) {
+    const s = kata2hira(kana); let out = "", dbl = false;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "っ") { dbl = true; continue; }
+      if (s[i] === "ん") { out += "n"; continue; }
+      if (s[i] === "ー") { out += (out.match(/[aiueo]$/) || [""])[0]; continue; }
+      const two = s.substr(i, 2), r = R[two] && two.length === 2 ? (i++, R[two]) : R[s[i]] || s[i];
+      out += (dbl ? (r[0] === "c" ? "t" : r[0]) : "") + r; dbl = false;
+    }
+    return out;
+  }
+  return { toKana, toRomaji, kata2hira, hira2kata, norm };
+})();
+
+// ---------------- subtitles (Watch tab) ----------------
+const SUBS = (() => {
+  const secs = t => { const m = String(t).match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + Number("0." + m[4]) : NaN; };
+  const clean = t => t.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  /** .srt / .vtt / .ass text → [{s, e, t}] sorted by start time (seconds). */
+  function parse(txt) {
+    txt = String(txt).replace(/^\uFEFF/, "").replace(/\r/g, "");
+    const cues = /^\[Events\]/m.test(txt)
+      ? txt.split("\n").filter(l => l.startsWith("Dialogue:")).map(l => { const p = l.slice(9).split(","); return { s: secs(p[1]), e: secs(p[2]), t: clean(p.slice(9).join(",")) }; })
+      : txt.split(/\n\s*\n/).map(b => { const ls = b.split("\n"), i = ls.findIndex(l => l.includes("-->")); if (i < 0) return null; const [a, z] = ls[i].split("-->"); return { s: secs(a), e: secs(z), t: clean(ls.slice(i + 1).join(" ")) }; });
+    return cues.filter(c => c && c.t && c.s >= 0 && c.e >= c.s).sort((a, b) => a.s - b.s);
+  }
+  /** For each cue in `jp`, the text of the `en` cue that overlaps it most ("" if none). */
+  const align = (jp, en) => jp.map(c => { let best = "", bo = 0; for (const x of en) { const o = Math.min(c.e, x.e) - Math.max(c.s, x.s); if (o > bo) { bo = o; best = x.t; } } return best; });
+  /** Greedy longest-match split of a line. look(str) → dictionary entry or falsy.
+      shortcut: no deinflection, so conjugated verbs (食べてる) fall back to unmatched chunks; add a deinflector if that hurts. */
+  function segment(text, look, max = 10) {
+    const cs = [...text], out = [], jp = c => /[ぁ-ヿ一-龯々〆]/.test(c);
+    for (let i = 0; i < cs.length;) {
+      let hit = null, L = 0;
+      if (jp(cs[i])) for (L = Math.min(max, cs.length - i); L > 0; L--) if ((hit = look(cs.slice(i, i + L).join("")))) break;
+      if (hit) { out.push({ t: cs.slice(i, i + L).join(""), it: hit }); i += L; continue; }
+      const last = out[out.length - 1], isJ = jp(cs[i]);
+      if (last && !last.it && last.jp === isJ) last.t += cs[i]; else out.push({ t: cs[i], jp: isJ });
+      i++;
+    }
+    return out;
+  }
+  return { parse, align, segment, secs };
 })();
 
 // ---------------- conjugation ----------------
@@ -237,4 +281,4 @@ const STAGE = (() => {
   return { readable, SMALL };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE };
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS };

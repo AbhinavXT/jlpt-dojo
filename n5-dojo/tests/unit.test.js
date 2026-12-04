@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -26,6 +26,25 @@ t("IME basics", () => {
   for (const [k, v] of Object.entries(cases)) eq(IME.toKana(k), v, k);
 });
 t("IME norm compares kana/katakana/romaji", () => { eq(IME.norm("コーヒー"), IME.norm("ko-hi-")); eq(IME.norm(" たべます "), "たべます"); });
+
+t("IME toRomaji (Hepburn, っ, ー, katakana)", () => {
+  const cases = { すいてる: "suiteru", がっこう: "gakkou", ちょっと: "chotto", マッチャ: "matcha", コーヒー: "koohii", しんぶん: "shinbun", じてんしゃ: "jitensha", いっしょ: "issho" };
+  for (const [k, v] of Object.entries(cases)) eq(IME.toRomaji(k), v, k);
+});
+
+// ---- subtitles (Watch) ----
+t("SUBS parses srt, vtt and ass", () => {
+  eq(SUBS.parse("1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>お腹</i>\r\nすいてる\r\n\r\n2\r\n00:00:04,000 --> 00:00:05,000\r\nうん\r\n"), [{ s: 1.5, e: 3, t: "お腹 すいてる" }, { s: 4, e: 5, t: "うん" }]);
+  eq(SUBS.parse("WEBVTT\n\n01:02.250 --> 01:03.000\nいちご"), [{ s: 62.25, e: 63, t: "いちご" }]);
+  const ass = "[Script Info]\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\an8}いいえ、いちご\\Nは\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,うん";
+  eq(SUBS.parse(ass), [{ s: 1.5, e: 3, t: "うん" }, { s: 5, e: 6, t: "いいえ、いちご は" }]);
+  eq(SUBS.parse("nothing here"), []);
+});
+t("SUBS aligns English by overlap and segments greedily", () => {
+  eq(SUBS.align([{ s: 1, e: 3 }, { s: 10, e: 11 }], [{ s: 0, e: 1.5, t: "A" }, { s: 1.5, e: 4, t: "B" }]), ["B", ""]);
+  const d = { いいえ: 1, いい: 9, いちご: 2, は: 3 };
+  eq(SUBS.segment("いいえ、いちごはABC猫", s => d[s]), [{ t: "いいえ", it: 1 }, { t: "、", jp: false }, { t: "いちご", it: 2 }, { t: "は", it: 3 }, { t: "ABC", jp: false }, { t: "猫", jp: true }]);
+});
 
 // ---- conjugation ----
 const V = (v, c, f, exp) => eq(CONJ.verb(v, c, f)[0], exp, `${v} ${f}`);

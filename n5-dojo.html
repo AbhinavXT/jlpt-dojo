@@ -202,6 +202,18 @@ ruby rt{font-size:.55em;color:var(--muted)}
 .card.start{border-color:var(--accent)}
 ol.steps{padding-left:20px;margin:6px 0}ol.steps li{margin:8px 0}ol.steps li.done{color:var(--muted);text-decoration:line-through}ol.steps li.done a{color:var(--muted)}
 .tbtn.locked{opacity:.65}
+/* Watch: learn from an episode */
+.wvid{width:100%;max-height:45vh;background:#000;border-radius:10px;display:block}
+.wlines{position:relative;max-height:55vh;overflow:auto;margin-top:10px}
+.wl{padding:10px;border:2px solid transparent;border-bottom:1px solid var(--line);border-radius:10px;cursor:pointer}
+.wl.on{border-color:var(--accent)}
+.wl .en{color:var(--muted);font-size:15px;margin-top:4px}
+.toks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-end}
+.tok{display:inline-flex;flex-direction:column;align-items:center;font-size:22px;line-height:1.2;padding:2px 3px;border-radius:6px}
+.tok small{font-size:12px;color:var(--muted)}
+.tok.d{border-bottom:3px solid var(--mid);cursor:pointer}.tok.d:hover{background:var(--surface2)}
+.tok.known{border-bottom-color:var(--ok);color:var(--ok)}
+.wpop{margin-top:10px}
 
 </style>
 </head>
@@ -213,6 +225,7 @@ ol.steps{padding-left:20px;margin:6px 0}ol.steps li{margin:8px 0}ol.steps li.don
     <a href="#session" data-act="review">Review<span id="dueBadge" class="badge"></span></a>
     <a href="#browse">Browse</a>
     <a href="#drills">Drills</a>
+    <a href="#watch">Watch</a>
     <a href="#guide">Guide</a>
     <a href="#test">Test</a>
     <a href="#plan">Plan</a>
@@ -316,7 +329,51 @@ const IME = (() => {
   const hira2kata = s => String(s).replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
   /** Normalise any answer (romaji, kana, mixed) to hiragana for comparison. */
   const norm = s => kata2hira(toKana(String(s).trim().replace(/[\s　]/g, ""))).replace(/[。、．,.!?！？]/g, "");
-  return { toKana, kata2hira, hira2kata, norm };
+  // kana → Hepburn romaji: reverse of T (first key wins, so "shi" beats "si"); っ doubles the next consonant
+  const R = {}; for (const [k, v] of Object.entries(T)) if (!(v in R) && /^[a-z]+$|^-$/.test(k)) R[v] = k;
+  function toRomaji(kana) {
+    const s = kata2hira(kana); let out = "", dbl = false;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "っ") { dbl = true; continue; }
+      if (s[i] === "ん") { out += "n"; continue; }
+      if (s[i] === "ー") { out += (out.match(/[aiueo]$/) || [""])[0]; continue; }
+      const two = s.substr(i, 2), r = R[two] && two.length === 2 ? (i++, R[two]) : R[s[i]] || s[i];
+      out += (dbl ? (r[0] === "c" ? "t" : r[0]) : "") + r; dbl = false;
+    }
+    return out;
+  }
+  return { toKana, toRomaji, kata2hira, hira2kata, norm };
+})();
+
+// ---------------- subtitles (Watch tab) ----------------
+const SUBS = (() => {
+  const secs = t => { const m = String(t).match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + Number("0." + m[4]) : NaN; };
+  const clean = t => t.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  /** .srt / .vtt / .ass text → [{s, e, t}] sorted by start time (seconds). */
+  function parse(txt) {
+    txt = String(txt).replace(/^\uFEFF/, "").replace(/\r/g, "");
+    const cues = /^\[Events\]/m.test(txt)
+      ? txt.split("\n").filter(l => l.startsWith("Dialogue:")).map(l => { const p = l.slice(9).split(","); return { s: secs(p[1]), e: secs(p[2]), t: clean(p.slice(9).join(",")) }; })
+      : txt.split(/\n\s*\n/).map(b => { const ls = b.split("\n"), i = ls.findIndex(l => l.includes("-->")); if (i < 0) return null; const [a, z] = ls[i].split("-->"); return { s: secs(a), e: secs(z), t: clean(ls.slice(i + 1).join(" ")) }; });
+    return cues.filter(c => c && c.t && c.s >= 0 && c.e >= c.s).sort((a, b) => a.s - b.s);
+  }
+  /** For each cue in `jp`, the text of the `en` cue that overlaps it most ("" if none). */
+  const align = (jp, en) => jp.map(c => { let best = "", bo = 0; for (const x of en) { const o = Math.min(c.e, x.e) - Math.max(c.s, x.s); if (o > bo) { bo = o; best = x.t; } } return best; });
+  /** Greedy longest-match split of a line. look(str) → dictionary entry or falsy.
+      shortcut: no deinflection, so conjugated verbs (食べてる) fall back to unmatched chunks; add a deinflector if that hurts. */
+  function segment(text, look, max = 10) {
+    const cs = [...text], out = [], jp = c => /[ぁ-ヿ一-龯々〆]/.test(c);
+    for (let i = 0; i < cs.length;) {
+      let hit = null, L = 0;
+      if (jp(cs[i])) for (L = Math.min(max, cs.length - i); L > 0; L--) if ((hit = look(cs.slice(i, i + L).join("")))) break;
+      if (hit) { out.push({ t: cs.slice(i, i + L).join(""), it: hit }); i += L; continue; }
+      const last = out[out.length - 1], isJ = jp(cs[i]);
+      if (last && !last.it && last.jp === isJ) last.t += cs[i]; else out.push({ t: cs[i], jp: isJ });
+      i++;
+    }
+    return out;
+  }
+  return { parse, align, segment, secs };
 })();
 
 // ---------------- conjugation ----------------
@@ -468,7 +525,7 @@ const STAGE = (() => {
   return { readable, SMALL };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE };
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS };
 
 // Kana tables. Each row: [hiragana, katakana, romaji(primary), ...alternates]
 const KANA_GROUPS = [
@@ -3250,6 +3307,62 @@ function doImport(txt) {
   save(); computeUnlocks(); applyTheme(); alert(`Imported. ${n} cards updated.`); render();
 }
 ACTS.reset = () => { if (prompt('Type "reset" to delete all progress in this browser.') === "reset") { localStorage.removeItem(KEY); S = DEFAULTS(); save(); computeUnlocks(); go("#today"); } };
+
+// ---- Watch: learn from an episode (video + Japanese subtitles, optional English) ----
+const PARTICLES = { は: ["wa", "topic marker"], が: ["ga", "subject marker"], を: ["o", "object marker"], に: ["ni", "to / at / in"], で: ["de", "at / by means of"], へ: ["e", "toward"],
+  と: ["to", "and / with"], も: ["mo", "also"], の: ["no", "possessive ('s)"], や: ["ya", "and (among others)"], か: ["ka", "question marker"], ね: ["ne", "isn't it? (seeks agreement)"],
+  よ: ["yo", "I tell you (emphasis)"], な: ["na", "emphasis / don't"], から: ["kara", "from / because"], まで: ["made", "until"], より: ["yori", "than"], って: ["tte", "quote / topic (casual)"],
+  です: ["desu", "is / am (polite)"], でした: ["deshita", "was (polite)"], ます: ["masu", "polite verb ending"], ました: ["mashita", "polite past ending"], だ: ["da", "is (casual)"], だった: ["datta", "was (casual)"] };
+let SURFACE = null; // surface form → vocab item, easiest and most frequent first
+const wLook = s => {
+  if (!SURFACE) { SURFACE = {}; ALL("vocab").forEach(id => { const i = ITEMS[id]; for (const f of [i.w, i.r]) { const k = f.replace(/[～〜]/g, ""); if (k && !SURFACE[k] && (f === i.w || [...k].length > 1)) SURFACE[k] = i; } }); }
+  return PARTICLES[s] ? { p: s } : SURFACE[s];
+};
+const W = { url: "", name: "", jp: [], en: [], cur: -1 }; // kept for this session only; files are never copied or uploaded
+function wTok(x) {
+  if (!x.jp && !x.it) return `<span class="tok">${esc(x.t)}</span>`;
+  const r = x.it ? (x.it.p ? PARTICLES[x.it.p][0] : IME.toRomaji(x.it.r)) : /[一-龯々]/.test(x.t) ? "" : IME.toRomaji(x.t);
+  const known = x.it && x.it.id && S.cards[x.it.id] && S.cards[x.it.id].reps;
+  return `<span class="tok ${x.it ? "d" : ""} ${known ? "known" : ""}" ${x.it ? `data-wt="${esc(x.it.id || "p:" + x.it.p)}"` : ""}><small>${esc(r) || "&nbsp;"}</small><span class="jp">${esc(x.t)}</span></span>`;
+}
+function wLines() {
+  const en = SUBS.align(W.jp, W.en);
+  $("#wlines").innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><div class="toks">${SUBS.segment(c.t, wLook).map(wTok).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
+    || `<p class="muted small">Pick a Japanese subtitle file to see the lines.</p>`;
+}
+function wWord(key) {
+  const box = $("#wword");
+  if (key.startsWith("p:")) { const p = key.slice(2); box.innerHTML = `<div class="note"><b class="jp lg">${esc(p)}</b> <span class="muted">${PARTICLES[p][0]}</span> · ${esc(PARTICLES[p][1])}</div>`; return; }
+  const it = ITEMS[key], c = S.cards[key];
+  box.innerHTML = `<div class="note"><b class="jp lg">${esc(it.w)}</b> <span class="jp">${it.w !== it.r ? esc(it.r) : ""}</span> <span class="muted">${esc(IME.toRomaji(it.r))}</span> ${sayBtn(it.r)} <span class="tag">N${it.lv}</span>
+    <div>${esc(it.e)}</div><div class="bar">${c ? `<span class="small muted">In your cards${c.reps ? "" : " (new)"}</span>` : `<button class="btn sm" data-act="wadd" data-id="${esc(key)}">+ Add to my cards</button>`}</div></div>`;
+}
+ACTS.wadd = d => { introduce(d.id); save(); wWord(d.id); };
+VIEWS.watch = () => {
+  app().innerHTML = `<section class="card"><h2>Watch</h2>
+    <p class="muted small">Learn from an episode. Pick the video and its <b>Japanese</b> subtitle file (.srt, .vtt or .ass), plus an English subtitle file if you want translations. The files stay on this device. Tap a line to replay it; tap an underlined word to see its meaning.</p>
+    <div class="bar"><label class="btn ghost sm">Video<input type="file" id="wfv" accept="video/*,.mkv" hidden></label><label class="btn ghost sm">Japanese subs<input type="file" id="wfj" accept=".srt,.vtt,.ass,.ssa" hidden></label><label class="btn ghost sm">English subs<input type="file" id="wfe" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+    <span class="small muted" id="wstat"></span></div>
+    <video id="wvid" class="wvid" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video><div id="wword" class="wpop"></div><div id="wlines" class="wlines"></div></section>`;
+  const v = $("#wvid"), stat = () => ($("#wstat").textContent = [W.name, W.jp.length && `${W.jp.length} lines`, W.en.length && "English ✓"].filter(Boolean).join(" · "));
+  const readSubs = (inp, key) => inp.addEventListener("change", async () => {
+    const f = inp.files[0]; if (!f) return; W[key] = SUBS.parse(await f.text());
+    if (!W[key].length) alert("No subtitle lines found in that file."); W.cur = -1; wLines(); stat();
+  });
+  readSubs($("#wfj"), "jp"); readSubs($("#wfe"), "en");
+  $("#wfv").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (W.url) URL.revokeObjectURL(W.url); W.url = URL.createObjectURL(f); W.name = f.name; v.src = W.url; v.hidden = false; stat(); });
+  v.addEventListener("error", () => { if (W.url) $("#wstat").textContent = "This browser can't play that video. Try .mp4 or .webm."; });
+  v.addEventListener("timeupdate", () => {
+    const t = v.currentTime; let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s <= t; k++) if (t < W.jp[k].e) i = k;
+    if (i === W.cur) return; W.cur = i; const box = $("#wlines"); $$(".wl.on", box).forEach(e => e.classList.toggle("on", false));
+    const el = i >= 0 && box.querySelector(`[data-i="${i}"]`); if (el) { el.classList.add("on"); box.scrollTop = el.offsetTop - 60; }
+  });
+  $("#wlines").addEventListener("click", e => {
+    const tk = e.target.closest("[data-wt]"); if (tk) { wWord(tk.dataset.wt); return; }
+    const l = e.target.closest(".wl"); if (l && W.url) { v.currentTime = W.jp[+l.dataset.i].s; v.play(); }
+  });
+  wLines(); stat();
+};
 
 // ---------- boot ----------
 render();
