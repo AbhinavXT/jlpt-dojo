@@ -10,3 +10,4 @@ shots/
 
 .cache/
 sh[0-9]*/
+dist/
