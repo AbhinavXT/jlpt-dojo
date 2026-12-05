@@ -23,6 +23,7 @@ status: growing
 | 2. New material | ~10 min | **Learn** whatever the plan has scheduled today, then the short quiz. |
 | 3. Practice | 5–10 min | Drill of the day (conjugation, numbers, dictation, sentence order, reading, kana). |
 | 4. Weekly task | ~10 min | Checklist item: Tae Kim section, writing sheets, audio, mock test. |
+| 5. Listen and read | 15+ min, any time | Watch, Music, the Reader, hands-free review on a walk, or a conversation. Counts toward the daily goal and the streak. |
 
 ## Level roadmap
 
@@ -94,6 +95,8 @@ The app tracks which kana and kanji you've learned and only gives you material y
 - **Context:** every grammar point comes with example sentences, and N4–N1 quizzes are fill-in-the-blank on real sentences. Sentence-order (★) drills build word-order intuition.
 - **Listening:** offline text-to-speech for every word and sentence, dictation, and number/time listening (the most common N5/N4 listening trap).
 - **Writing:** stroke-graded handwriting cards and drills (see above), plus KanjiVG stroke-order animation.
+- **Comprehensible input:** Watch, Music and the Reader measure how much of a text you know (aim for 90%+ for easy listening, 75–90% for study) and point at lines with exactly one new word, the easiest ones to learn from. Furigana follows the kanji you've learned.
+- **Output and pronunciation:** hands-free reviews make you answer out loud (Pimsleur-style, from your own cards), the pitch accent drill draws your pitch over the pattern, shadowing records you against the original line, and the optional conversation partner corrects every message.
 - **Interleaving and testing:** mixed review sessions, a daily rotating drill, per-level timed mocks with the official section names, and wrong answers fed back into reviews.
 
 ## Using the app

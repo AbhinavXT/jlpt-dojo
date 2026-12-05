@@ -235,9 +235,9 @@ function drillLog(name, ok, tag) {
 function weakLog(tag, ok) { const w = (S.weak = S.weak || {}); w[tag] = ((w[tag] || "") + (ok ? "1" : "0")).slice(-20); }
 const WEAK_NAME = {
   "conj:": f => `Conjugation: ${(CONJ.VFORMS[f] || CONJ.AFORMS[f] || [f])[0]}`, "kana:": ch => `Reading ${ch} (${KANA_R[ch] || ""})`, "num:": k => `Numbers: ${{ num: "plain numbers", yen: "prices", time: "clock times", date: "dates", week: "days of the week", counter: "counters" }[k] || k}`,
-  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)"
+  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds", show: "lines from shows" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)", "pitch:": () => "Pitch accent"
 };
-const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => `#drills/listen/${m}`, "type:": () => "#stats", "say:": () => "#drills/say" };
+const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => (m === "show" ? "#watch" : `#drills/listen/${m}`), "type:": () => "#stats", "say:": () => "#drills/say", "pitch:": () => "#drills/pitch" };
 function weakSpots(max = 3) {
   const out = [];
   for (const [tag, bits] of Object.entries(S.weak || {})) {
@@ -261,11 +261,14 @@ function fx(kind) {
   } catch { /* audio blocked: silent */ }
 }
 const ivlLabel = d => (d === 0 ? "again" : d < 30 ? `${d}d` : d < 365 ? `${Math.round(d / 30)}mo` : `${(d / 365).toFixed(1)}y`);
-const active = Lg => Lg && (Lg.r || Lg.dr);
+// Listening/reading time (Watch, Music, Reader, hands-free, conversation) in seconds by kind; 5+ minutes of it counts as a study day
+const imSec = Lg => (Lg && Lg.im ? Object.values(Lg.im).reduce((a, b) => a + b, 0) : 0);
+const active = Lg => Lg && (Lg.r || Lg.dr || imSec(Lg) >= 300);
+// Streak: days in a row with study. A streak freeze (earned every 7 days, up to 2 kept) covers a missed day: it keeps the streak alive without adding to it.
 function streak() {
   let n = 0, d = today();
   if (!active(S.log[d])) d = addDays(d, -1);
-  while (active(S.log[d])) { n++; d = addDays(d, -1); }
+  while (active(S.log[d]) || (S.log[d] && S.log[d].fz)) { if (active(S.log[d])) n++; d = addDays(d, -1); }
   return n;
 }
 // ---------- learner stage: only show what this learner can actually read / hear ----------
@@ -305,13 +308,26 @@ const lockedNote = (what, n, unit) => `<div class="note"><b>${what} unlocks as y
 const retrievNow = c => (c.lastDay && c.s ? FSRS.R(diffDays(c.lastDay, today()), c.s) : null);
 
 // ---------- TTS ----------
-let JA_VOICE = null;
+let JA_VOICE = null, EN_VOICE = null;
 // Android app: WebView has no speechSynthesis, so bridge to the phone's TTS (the app calls onvoiceschanged once its TTS is ready)
 if (!("speechSynthesis" in window) && window.AndroidTTS) {
   window.SpeechSynthesisUtterance = function (t) { this.text = t; };
-  window.speechSynthesis = { getVoices: () => (AndroidTTS.ready() ? [{ lang: "ja-JP", name: "Android" }] : []), speak: u => AndroidTTS.speak(u.text, u.rate || 1), cancel: () => AndroidTTS.stop() };
+  // English (hands-free prompts) and an end signal need the newer app (speakLang, isSpeaking); older apps get Japanese only and a timed guess
+  const langs = typeof AndroidTTS.speakLang === "function";
+  let poll = null;
+  window.speechSynthesis = {
+    getVoices: () => (AndroidTTS.ready() ? [{ lang: "ja-JP", name: "Android" }, ...(langs ? [{ lang: "en-US", name: "Android English" }] : [])] : []),
+    speak: u => {
+      clearInterval(poll);
+      if (langs) AndroidTTS.speakLang(u.text, u.rate || 1, /^en/i.test(u.lang || "") ? "en" : "ja"); else AndroidTTS.speak(u.text, u.rate || 1);
+      if (!u.onend) return;
+      const t0 = Date.now(), est = 600 + (String(u.text).length * 160) / (u.rate || 1);
+      poll = setInterval(() => { const busy = typeof AndroidTTS.isSpeaking === "function" ? AndroidTTS.isSpeaking() || Date.now() - t0 < 400 : Date.now() - t0 < est; if (!busy) { clearInterval(poll); u.onend(); } }, 150);
+    },
+    cancel: () => { clearInterval(poll); AndroidTTS.stop(); }
+  };
 }
-function initVoices() { if (!("speechSynthesis" in window)) return; const vs = speechSynthesis.getVoices(); JA_VOICE = vs.find(v => /^ja/i.test(v.lang)) || null; }
+function initVoices() { if (!("speechSynthesis" in window)) return; const vs = speechSynthesis.getVoices(); JA_VOICE = vs.find(v => /^ja/i.test(v.lang)) || null; EN_VOICE = vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; }
 if ("speechSynthesis" in window) { initVoices(); speechSynthesis.onvoiceschanged = () => { initVoices(); if (!/^#(session|watch)/.test(location.hash)) render(); }; } // the voice can arrive after the first render (Android TTS); don't redraw mid-review or mid-video
 const canSpeak = () => !!(JA_VOICE && S.settings.tts);
 function speak(t, rate) {
@@ -319,6 +335,20 @@ function speak(t, rate) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(String(t).replace(/＿＿/g, "").replace(/\[.*?\]/g, "").replace(/[～〜]/g, "").replace(/\s+/g, " "));
   u.voice = JA_VOICE; u.lang = JA_VOICE.lang; u.rate = rate || S.settings.rate; speechSynthesis.speak(u);
+}
+/** Speak and resolve when done (true) or when it couldn't be spoken (false). lang "en" uses an English voice if there is one. */
+function speakAsync(t, { rate, lang = "ja" } = {}) {
+  const voice = lang === "en" ? EN_VOICE : JA_VOICE;
+  if (!voice || !S.settings.tts || !t) return Promise.resolve(false);
+  return new Promise(res => {
+    let done = false; const fin = ok => { if (!done) { done = true; clearTimeout(guard); res(ok); } };
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(lang === "en" ? String(t) : String(t).replace(/＿＿/g, "").replace(/[～〜]/g, "").replace(/\s+/g, " "));
+    u.voice = voice; u.lang = voice.lang; u.rate = rate || (lang === "en" ? 1 : S.settings.rate);
+    u.onend = () => fin(true); u.onerror = () => fin(false);
+    const guard = setTimeout(() => fin(true), 4000 + String(t).length * 300); // some engines never fire onend
+    speechSynthesis.speak(u);
+  });
 }
 const sayBtn = t => (canSpeak() ? `<button class="say" data-say="${esc(t)}" title="Listen" aria-label="Listen">&#9654;</button>` : "");
 
@@ -376,9 +406,10 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => { const t = e.target; if (t.matches("[data-task]")) { S.tasks[t.dataset.task] = t.checked; save(); } });
 // Phones show 4 main tabs + More in a bottom bar; More lists the rest.
-const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine"];
+const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree"];
 VIEWS.more = () => {
-  const tiles = [["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
+  const tiles = [["#reader", "読", "Reader", "Any Japanese text, coloured by what you know"], ["#handsfree", "耳", "Hands-free", "Review out loud while walking or commuting"], ["#talk", "話", "Conversation", "Role-play with an AI partner at your level"],
+    ["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
     ["#test", "試", "Test", "Quick tests, full mocks, the official sample"], ["#plan", "道", "Plan", "Your week-by-week plan and N5→N1 roadmap"], ["#stats", "計", "Stats", "Progress, weak spots, weekly summary"], ["#settings", "⚙", "Settings", "Audio, reminders, sync, backup"]];
   app().innerHTML = `<section class="card"><h2>More</h2><div class="mgrid">${tiles.map(([h, i, t, d]) => `<a class="mtile" href="${h}"><i class="jp">${i}</i><b>${t}</b><span>${d}</span></a>`).join("")}</div></section>`;
 };
@@ -407,6 +438,7 @@ function nextStep(due, Lg) {
   return null;
 }
 VIEWS.today = () => {
+  streakUpkeep();
   const w = weekNo(), tw = totalWeeks(), ph = phaseOf(w), dl = daysToExam(), due = dueIds().length, lv = L();
   const Lg = S.log[today()] || { r: 0, ok: 0, n: 0, sec: 0 };
   const kanaLeft = lv === 5 && ahead("kana").length > 0, hideAhead = kanaLeft && !S.settings.showAhead;
@@ -438,7 +470,8 @@ VIEWS.today = () => {
     <div class="kicker">${w === 0 ? `N${lv} plan starts ${fmtDate(S.settings.start)}. You can start now` : `JLPT N${lv} · Week ${w} of ${tw} · Phase ${ph.id}: ${ph.name}`}</div>
     <h1>${dl >= 0 ? `${dl} days to JLPT N${lv}` : "Exam day has passed. Plan your next level"}</h1>
     <p class="muted">${esc(ph.goal)}</p>
-    <div class="stats3"><div><b>${streak()}</b><span>day streak</span></div><div><b>${Lg.r}</b><span>reviews today</span></div><div><b>${Math.round(Lg.sec / 60)}</b><span>min today</span></div></div>
+    <div class="stats3"><div><b>${streak()}</b><span>day streak</span></div><div><b>${Lg.r}</b><span>reviews today</span></div><div><b>${Math.round(((Lg.sec || 0) + imSec(Lg)) / 60)}</b><span>min today</span></div></div>
+    <div class="center">${freezeHTML()}</div>
     ${dailyChecklist(due, Lg)}
     <div class="next">${ns ? `${nsBtn}<div class="small muted">${esc(ns.d)}</div>` : `<div class="alldone"><b>All done for today ✓</b><span class="small muted">Come back tomorrow. Extra time? Try <a href="#drills">a drill</a>, <a href="#watch">Watch</a> or learn ahead below.</span></div>`}
       ${due > 60 ? `<div class="small light">Short on time? <button class="btn ghost sm" data-act="light">Light day: ${LIGHT_N} cards</button> <span class="muted">the ${LIGHT_N} you're most likely to forget; the rest wait</span></div>` : ""}</div>
@@ -461,7 +494,8 @@ VIEWS.today = () => {
     ${ws.filter(x => x.link.slice(8) !== dd[0]).map(x => `<div class="row"><span>Weak spot: <b>${esc(x.name)}</b> <span class="small badtxt">${x.acc}%</span></span><span class="sp"></span><a class="btn ghost" href="${x.link}">Practise</a></div>`).join("")}
     <div class="row"><span>Handwriting: <b>write 5 characters from memory</b></span><span class="sp"></span><a class="btn ghost" href="#drills/write">Write</a></div>
     ${nextLesson() ? `<div class="row"><span>Next lesson: <b>${esc(nextLesson().t)}</b></span><span class="sp"></span><a class="btn ghost" href="#guide/${nextLesson().id}">Read</a></div>` : ""}
-    <div class="small muted">More in <a href="#drills">Drills</a> and the <a href="#guide">Guide</a>.</div></section>
+    <div class="small muted">More in <a href="#drills">Drills</a> and the <a href="#guide">Guide</a>.</div>
+    ${beginner() && !imSec(Lg) ? "" : immersionRow()}</section>
   <details class="card fold"><summary><h2>This week's tasks</h2><span class="sp"></span><span class="small muted">${tasksDone}/${tasks.length} done</span></summary>${weekTasksHTML(Math.max(1, w))}</details>`;
 };
 ACTS.showAhead = () => { S.settings.showAhead = true; save(); render(); };
@@ -672,7 +706,7 @@ VIEWS.session = () => {
   } else if (it.type === "custom") {
     if (SES.state === "front") SES.rev = !it.fu && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
     front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
-    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
+    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${clipBtn(it)} ${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
   } else if (it.type === "kanji") {
     front = `<div class="jp huge">${it.k}</div><div class="muted small">Meaning + one reading?</div>`;
     if (SES.state === "back") back = kanjiCard(it, true);
@@ -681,9 +715,13 @@ VIEWS.session = () => {
     if (SES.state === "back") back = writeInfo(it);
     else ctrl = `<div class="bar center"><button class="btn ghost sm" data-act="whint">Hint next stroke</button><button class="btn ghost sm" data-act="wgive">Show answer</button></div>`;
   } else {
-    if (SES.state === "front" || !SES.opts) { const q = it.q[0]; SES.opts = shuffle([q[1], ...q[2]]); SES.qa = q; }
+    if (SES.state === "front" || !SES.opts) { const q = it.q[0]; SES.opts = shuffle([q[1], ...q[2]]); SES.qa = q; SES.typed = typedCloze(q[1], c); }
     const q = SES.qa;
-    front = `<div class="jp cloze">${clozeHTML(q[0])}</div><div class="muted">${esc(q[3] || "")}</div>` + optsHTML(SES.opts, q[1], SES.state === "back" ? SES.pickd : null, "gpick");
+    // well-known grammar: type the missing part instead of picking it (recall, not recognition)
+    front = `<div class="jp cloze">${clozeHTML(q[0])}</div><div class="muted">${esc(q[3] || "")}</div>` + (SES.typed
+      ? (SES.state === "front" ? `<div class="small muted">Type the missing part (romaji or kana)</div><input id="gin" class="kin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type, then Enter"><div id="gprev" class="jp preview"></div>`
+        : `<div class="ans ${SES.lastOk ? "ok" : "bad"}">${SES.lastOk ? "✓" : "✗"} <span class="jp">${esc(q[1])}</span>${SES.lastOk ? "" : ` <span class="small muted">you typed <span class="jp">${esc(SES.pickd)}</span></span>`}</div>`)
+      : optsHTML(SES.opts, q[1], SES.state === "back" ? SES.pickd : null, "gpick"));
     if (SES.state === "back") back = grammarCard(it, true);
   }
   const auto = it.type === "kana" || it.type === "grammar" || it.type === "write";
@@ -693,6 +731,7 @@ VIEWS.session = () => {
   const touch = matchMedia("(pointer:coarse)").matches && !auto && it.type !== "write";
   app().innerHTML = `<section class="card session">${prog}<div class="front">${front}</div>${back ? `<div class="back">${back}</div>` : ""}<div class="ctrl">${ctrl}${touch ? `<div class="small muted center swipehint">${SES.state === "front" ? "Tap the card to flip" : "Swipe → Good · ← Again"}</div>` : ""}</div>
     <div class="bar"><a class="small muted" href="#today" data-act="endSession">End session</a></div></section>`;
+  const gin = $("#gin"); if (gin) { gin.focus(); gin.addEventListener("input", () => ($("#gprev").textContent = IME.toKana(gin.value))); gin.addEventListener("keydown", e => { if (e.key === "Enter" && gin.value.trim()) { e.preventDefault(); const q = SES.qa, got = IME.toKana(gin.value.trim()); SES.pickd = got; SES.lastOk = SAY.norm(got) === SAY.norm(q[1]); SES.state = "back"; render(); } }); }
   const kin = $("#kin"); if (kin) { kin.focus(); kin.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); kanaCheck(kin.value); } }); }
   if (it.type !== "write") swipeCard($(".session"), auto);
   if (it.type === "write" && SES.state === "front") SES.writer = new Writer($("#wpad"), it.ch, { guide: c.reps === 0, onDone: r => { SES.wres = r; SES.state = "back"; speak(ITEMS[it.src].ch || ITEMS[it.src].k); setTimeout(() => { if (SES && SES.q[0] === id) render(); }, 700); } });
@@ -710,6 +749,8 @@ function writeInfo(it) {
 }
 ACTS.whint = () => SES.writer && SES.writer.hint();
 ACTS.wgive = () => { SES.wres = { grade: 1, misses: 0, hinted: true, gave: true }; SES.state = "back"; render(); };
+// typed when the card is well known (7+ days) and the answer is short kana you can type
+const typedCloze = (ans, c) => !!(c && c.ivl >= 7 && /^[ぁ-んー]{1,8}$/.test(String(ans).replace(/\s/g, "")));
 const clozeHTML = s => esc(s).replace("＿＿", '<span class="blank">＿＿</span>');
 function optsHTML(opts, ans, picked, act) {
   return `<div class="opts">${opts.map((o, k) => { let cls = "";
@@ -732,7 +773,7 @@ function swipeCard(el, auto) {
   });
 }
 function kanaCheck(v) { const it = ITEMS[SES.q[0]]; const val = v.trim().toLowerCase(); if (!val) return; SES.lastOk = it.ans.includes(val); SES.state = "back"; speak(it.ch); render(); }
-ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
+ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if (it.clip) playClip(it.id); else if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
 ACTS.gpick = d => { const q = SES.qa; SES.pickd = d.o; SES.lastOk = d.o === q[1]; SES.state = "back"; render(); };
 ACTS.next = () => answer(SES.wres ? SES.wres.grade : SES.lastOk ? 3 : 1);
 ACTS.grade = d => answer(+d.g);
@@ -748,7 +789,7 @@ document.addEventListener("keydown", e => {
   const it = SES.q.length && ITEMS[SES.q[0]]; if (!it) return;
   const auto = it.type === "kana" || it.type === "grammar" || it.type === "write";
   if (SES.state === "front") {
-    if (it.type === "grammar" && /^[1-4]$/.test(e.key)) { const o = SES.opts[+e.key - 1]; if (o) ACTS.gpick({ o }); }
+    if (it.type === "grammar" && !SES.typed && /^[1-4]$/.test(e.key)) { const o = SES.opts[+e.key - 1]; if (o) ACTS.gpick({ o }); }
     else if ((e.key === " " || e.key === "Enter") && !auto) { e.preventDefault(); ACTS.flip(); }
   } else {
     if (auto && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ACTS.next(); }
@@ -814,7 +855,8 @@ const DRILLS = {
   order: ["Sentence order", "Put the words in order (JLPT ★ question). Trains Japanese word order."],
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
-  say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."]
+  say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
+  pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -822,6 +864,7 @@ VIEWS.drills = (name, arg) => {
   if (name && DRILL_VIEWS[name]) return DRILL_VIEWS[name](arg);
   DR = null;
   app().innerHTML = `<section class="card"><h2>Drills</h2><p class="muted small">Short, focused practice for skills flashcards can't train. Drills count toward your streak and study time.</p>
+   <div class="pills"><a class="pill" href="#handsfree">🎧 Hands-free review</a><a class="pill" href="#reader">📖 Reader</a><a class="pill" href="#talk">💬 Conversation</a><a class="pill" href="#watch">🎬 Watch</a></div>
    <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k], today_ = ((S.log[today()] || {}).dd || {})[k];
      const need = k === "sent" ? [sentencePool(false).length, 15, "readable sentences"] : k === "dict" ? [readableWords(20).length, 4, "readable words"] : null, lock = need && need[0] < need[1];
      const voice = ["listen", "dict"].includes(k) && !canSpeak();
@@ -1225,8 +1268,8 @@ ACTS.sayself = d => { DR.done = true; DR.ok = d.g === "1"; drillLog("say", DR.ok
 
 // ---- My cards: your own words, and lines saved from Watch ----
 const hashId = s => { let h = 5381; for (const c of String(s)) h = ((h << 5) + h + c.codePointAt(0)) >>> 0; return h.toString(36); };
-function saveCustom(c) { S.custom[c.id] = c; addCustom(c); introduce(c.id); save(); }
-function deleteCustom(id) { delete S.custom[id]; delete S.cards[id]; delete ITEMS[id]; save(); }
+function saveCustom(c) { S.custom[c.id] = c; addCustom(c); introduce(c.id); CUSTOM_BY_W = null; save(); }
+function deleteCustom(id) { if (S.custom[id] && S.custom[id].clip) clipDel(id); delete S.custom[id]; delete S.cards[id]; delete ITEMS[id]; CUSTOM_BY_W = null; save(); }
 VIEWS.mine = deckArg => {
   const all = Object.values(S.custom), decks = [...new Set(all.map(c => c.deck || "My cards"))].sort();
   const deck = deckArg ? decodeURIComponent(deckArg) : null, list = all.filter(c => !deck || (c.deck || "My cards") === deck).sort((a, b) => (b.added || "").localeCompare(a.added || ""));
@@ -1243,7 +1286,7 @@ VIEWS.mine = deckArg => {
   <section class="card"><h2>${deck ? esc(deck) : "All decks"} <span class="muted small">${list.length}</span></h2>
     <div class="pills"><a class="pill sm ${deck ? "" : "on"}" href="#mine">All</a>${decks.map(d => `<a class="pill sm ${d === deck ? "on" : ""}" href="#mine/${encodeURIComponent(d)}">${esc(d)} <span class="muted">${all.filter(c => (c.deck || "My cards") === d).length}</span></a>`).join("")}</div>
     ${list.length ? `<div class="bar"><button class="btn" data-act="reviewIds" data-ids="${esc(list.map(c => c.id).join(","))}">Review ${deck ? "this deck" : "all"} now</button></div>
-      <table class="vt">${list.map(c => `<tr class="${st(c.id)}"><td class="jp">${c.fu ? customRuby(c) : esc(c.w)}${c.r && c.r !== c.w && !c.fu ? `<div class="small muted">${esc(c.r)}</div>` : ""}</td><td>${esc(c.e || "")}${c.src ? `<div class="small muted">${esc(c.src)}</div>` : ""}</td><td>${sayBtn(c.r || c.w)}<button class="btn ghost sm" data-act="mdel" data-id="${esc(c.id)}" aria-label="Delete">✕</button></td></tr>`).join("")}</table>`
+      <table class="vt">${list.map(c => `<tr class="${st(c.id)}"><td class="jp">${c.fu ? customRuby(c) : esc(c.w)}${c.r && c.r !== c.w && !c.fu ? `<div class="small muted">${esc(c.r)}</div>` : ""}</td><td>${esc(c.e || "")}${c.src ? `<div class="small muted">${esc(c.src)}</div>` : ""}</td><td>${clipBtn(ITEMS[c.id])}${sayBtn(c.r || c.w)}<button class="btn ghost sm" data-act="mdel" data-id="${esc(c.id)}" aria-label="Delete">✕</button></td></tr>`).join("")}</table>`
       : `<p class="muted">No cards yet. Add one above, or tap ☆ on a line in Watch.</p>`}</section>`;
   const f = $("#mineForm");
   f.r.addEventListener("input", () => ($("#mprev").textContent = /[a-z]/i.test(f.r.value) ? IME.toKana(f.r.value) : ""));
@@ -1522,6 +1565,7 @@ VIEWS.stats = () => {
   const ws = weakSpots(6);
   app().innerHTML = `${weeklySummaryHTML(false)}
   <section class="card"><h2>Memory</h2><div class="stats3"><div><b>${nCards}</b><span>cards</span></div><div><b>${Rs.length ? Math.round((100 * Rs.reduce((a, b) => a + b, 0)) / Rs.length) + "%" : "—"}</b><span>${Rs.length ? "est. recall now (FSRS)" : "recall: after your first reviews"}</span></div><div><b>${streak()}</b><span>day streak</span></div></div></section>
+  ${immersionHTML()}
   <section class="card"><h2>Weak spots</h2>${ws.length ? `<p class="small muted">From your last 20 answers in each skill. Under 75% shows up here and becomes your drill of the day.</p>${ws.map(x => `<div class="row"><span>${esc(x.name)}</span><span class="sp"></span>${bar(x.acc)} <span class="small">${x.acc}%</span><a class="btn ghost sm" href="${x.link}">Practise</a></div>`).join("")}` : `<p class="muted">None right now. Skills show up here once you get under 75% in one (after at least 5 tries).</p>`}</section>
   <section class="card"><h2>Progress by level</h2><table class="vt"><tr><th></th><th></th><th>Started</th><th>Mature</th><th></th></tr>${rows}${mineRow}</table>
     <div class="legend small"><span class="s-mature">mature</span><span class="s-known">known</span><span class="s-learn">learning</span></div>
@@ -1554,6 +1598,7 @@ VIEWS.settings = () => {
       <label class="chk"><input type="checkbox" name="furi" ${s.furi ? "checked" : ""}> Always show furigana in example sentences (off = tap a word to see its reading)</label>
       <label class="chk"><input type="checkbox" name="production" ${s.production ? "checked" : ""}> Both directions: words you know well (7+ days) sometimes show English first, so you practise producing them too</label>
       <label class="chk"><input type="checkbox" name="fx" ${s.fx !== false ? "checked" : ""}> Sound and vibration on answers</label>
+      <label>Daily listening and reading goal (minutes) <input type="number" name="imGoal" min="0" max="240" step="5" value="${imGoal()}" style="width:100px"></label>
       <label>Daily review limit <span class="small muted">(0 = no limit). Extra due cards wait for the next day, most overdue first. Useful after a break.</span><input type="number" name="cap" min="0" max="999" step="10" value="${+s.cap || 0}" style="width:100px"></label>
       <button class="btn">Save settings</button>
     </form>
@@ -1562,6 +1607,7 @@ VIEWS.settings = () => {
     <p class="small muted">Pick a time, then add the reminder to your phone's calendar: it repeats every day with an alert and works even when the app is closed.</p>
     <div class="bar"><label>Time <input type="time" id="remT" value="${esc(s.remind || "19:00")}"></label><button class="btn" data-act="remIcs">Add to calendar (.ics)</button>
       ${"Notification" in window ? `<button class="btn ghost" data-act="remNote">${Notification.permission === "granted" ? "✓ Notifications on" : "Also notify while the app is open"}</button>` : ""}</div></section>
+  ${talkSettingsHTML()}
   <section class="card"><h2>Sync between devices</h2>
     ${syncCardHTML()}</section>
   <section class="card"><h2>Install on your phone</h2>
@@ -1578,9 +1624,10 @@ VIEWS.settings = () => {
   f.addEventListener("submit", e => {
     e.preventDefault(); const fd = new FormData(f);
     if (!fd.get("start") || !fd.get("exam")) return alert("Both dates are required.");
-    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
+    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), imGoal: Math.max(0, +fd.get("imGoal") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
     save(); computeUnlocks(); applyTheme(); backfillWriting(); alert("Saved."); render();
   });
+  talkSettingsWire();
   $("#remT").addEventListener("change", e => { S.settings.remind = e.target.value; save(); scheduleReminder(); });
   const sf = $("#syncForm"); if (sf) sf.addEventListener("submit", async e => { e.preventDefault(); const t = sf.token.value.trim(); if (!t) return; setSync({ token: t, gist: sf.gist.value.trim() || undefined, auto: true }); await ACTS.syncNow(); });
   const sa = $("#syncAuto"); if (sa) sa.addEventListener("change", e => { setSync(Object.assign(syncCfg(), { auto: e.target.checked })); });
@@ -1613,6 +1660,9 @@ function mergeState(b, takeSettings) {
   for (const [k, v] of Object.entries(b.read || {})) { const a = S.read[k]; if (!a || v.best > a.best) S.read[k] = v; }
   for (const [k, v] of Object.entries(b.guide || {})) { const a = S.guide[k]; if (!a || (v.best || 0) > (a.best || 0)) S.guide[k] = v; }
   for (const [k, v] of Object.entries(b.weak || {})) if (!S.weak[k] || v.length > S.weak[k].length) S.weak[k] = v;
+  for (const [k, v] of Object.entries(b.kw || {})) if (!(S.kw = S.kw || {})[k]) S.kw[k] = v;
+  for (const [d, Lg] of Object.entries(b.log || {})) { const a = S.log[d]; if (Lg.fz) a.fz = 1; if (Lg.im) { a.im = a.im || {}; for (const [k, v] of Object.entries(Lg.im)) a.im[k] = Math.max(a.im[k] || 0, v); } }
+  if (b.freeze && (!S.freeze || (b.freeze.at || 0) > (S.freeze.at || 0))) S.freeze = b.freeze;
   if (takeSettings) Object.assign(S.settings, b.settings || {});
   save(); computeUnlocks(); applyTheme(); return n;
 }
@@ -1710,7 +1760,7 @@ const loadNLP = () => NLP || (NLP = new Promise(res => {
   document.head.appendChild(s);
 }));
 
-const WDEF = { rom: true, furi: true, en: "show", auto: false, rate: 1, mode: "video" };
+const WDEF = { rom: true, furi: true, en: "show", auto: false, rate: 1, mode: "video", kw: true, one: false, blind: false, loop: false, clip: true };
 const WO = () => { const w = (S.settings.watch = S.settings.watch || {}); for (const k in WDEF) if (!(k in w)) w[k] = WDEF[k]; return w; }; // same object every call
 // One session per mode (an episode, a song); each remembers its subtitles/lyrics, so reopening the app only needs the media again.
 const wLoad = key => Object.assign({ url: "", name: "", sub: "", jp: [], en: [], off: 0 }, (() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } })(), { key, cur: -1, held: -1, words: [] });
@@ -1741,24 +1791,63 @@ function furiHTML(t, r) {
   while (b < T.length - a - 1 && b < R.length - a - 1 && same(T[T.length - 1 - b], R[R.length - 1 - b])) b++;
   return `${esc(T.slice(0, a).join(""))}<ruby>${esc(T.slice(a, T.length - b).join(""))}<rt>${esc(R.slice(a, R.length - b).join(""))}</rt></ruby>${esc(T.slice(T.length - b).join(""))}`;
 }
-function wTok(w, li, wi) {
+// ---- Word knowledge: every word in a show, song or text is known, learning or new, from your cards plus words you mark ----
+// S.kw[key] = 1 (I know this) or 2 (ignore: a name, a sound effect). key = dictionary form.
+const kwKey = w => (w.bases && w.bases[0] && w.bases[0] !== "*" ? w.bases[0] : w.t);
+let CUSTOM_BY_W = null;
+const customFor = k => { if (!CUSTOM_BY_W) { CUSTOM_BY_W = {}; Object.values(S.custom).forEach(c => { if (!c.fu) CUSTOM_BY_W[c.w] = c; }); } return CUSTOM_BY_W[k]; };
+function kwStatus(w) {
+  if (!w || w.pos === "記号" || !IS_JP.test(w.t)) return null;
+  if (/助/.test(w.pos) || ["感動詞", "フィラー", "接頭詞"].includes(w.pos)) return null; // particles, endings, interjections aren't vocabulary
+  const h = w.toks && w.toks[0]; if (h && (h.pos_detail_1 === "固有名詞" || h.pos_detail_1 === "数" || h.pos_detail_1 === "非自立" || h.pos_detail_1 === "接尾")) return null; // names, numbers, helper words
+  if (w.pos === "?" && !HAS_KANJI.test(w.t)) return null; // without the dictionary, unmatched kana runs are usually endings
+  const k = kwKey(w), m = (S.kw || {})[k]; if (m === 2) return null; if (m === 1) return "known";
+  const v = wVocab(w), c = v ? S.cards[v.id] : customFor(k) && S.cards[customFor(k).id];
+  if (c) return c.reps && c.ivl >= 7 ? "known" : "learning";
+  if (!HAS_KANJI.test(w.t) && [...w.t].length === 1) return null; // single kana: mostly fragments
+  return "new";
+}
+const kwSet = (k, v) => { S.kw = S.kw || {}; if (v) S.kw[k] = v; else delete S.kw[k]; save(); };
+/** lines: arrays of words → { cov, per-line statuses, new words by count } */
+function kwStats(lines) {
+  const per = lines.map(ws => ws.map(kwStatus)), all = per.flat(), freq = new Map();
+  lines.forEach((ws, i) => ws.forEach((w, j) => { if (per[i][j] !== "new") return; const k = kwKey(w), f = freq.get(k) || { k, n: 0, w, line: i }; f.n++; freq.set(k, f); }));
+  return { cov: KNOW.coverage(all), per, fresh: [...freq.values()].sort((a, b) => b.n - a.n || a.line - b.line) };
+}
+const covBar = c => `<span class="covbar" title="known ${c.knownPct}% · learning ${c.pct - c.knownPct}% · new ${100 - c.pct}%"><span class="kk" style="width:${c.knownPct}%"></span><span class="kl" style="width:${c.pct - c.knownPct}%"></span></span>`;
+/** The "you know N% of this" panel with the new words to learn first; act prefix lets each view refresh itself. */
+function kwPanelHTML(st, what) {
+  const c = st.cov; if (!c.n) return "";
+  const top = st.fresh.slice(0, 40);
+  return `<details class="kwp"><summary><b>You know ${c.pct}%</b> of the words in this ${what} ${covBar(c)} <span class="small muted">${c.new} new · ${st.fresh.length} different</span></summary>
+    <p class="small muted">Green = known (7+ day interval or marked), yellow = learning, orange underline = new. Above ~90% a ${what} is comfortable; 75–90% is a good stretch. Lines with exactly one new word are marked <span class="one">1 new</span>: the easiest new words to learn.</p>
+    ${top.length ? `<div class="small"><b>New words, most frequent first</b></div><div class="kwlist">${top.map(f => { const v = wVocab(f.w);
+      return `<div class="kwrow"><span class="jp">${esc(kwKey(f.w))}</span><span class="small muted">${f.n}× ${v ? `· N${v.lv} · ${esc(v.e.split(";")[0])}` : ""}</span><span class="sp"></span>${v ? `<button class="pill sm" data-act="kwlearn" data-id="${esc(v.id)}">+ Learn</button>` : ""}<button class="pill sm" data-act="kwmark" data-k="${esc(f.k)}" data-v="1" title="I already know this">Know</button><button class="pill sm" data-act="kwmark" data-k="${esc(f.k)}" data-v="2" title="A name or noise: don't count it">Ignore</button></div>`; }).join("")}</div>` : ""}</details>`;
+}
+let KW_REFRESH = () => {}; // set by the open view (Watch or Reader) to redraw colours and the panel
+ACTS.kwmark = d => { kwSet(d.k, +d.v); KW_REFRESH(); };
+ACTS.kwlearn = d => { introduce(d.id); save(); KW_REFRESH(); };
+function wTok(w, li, wi, st) {
   if (w.pos === "記号" || !IS_JP.test(w.t)) return `<span class="tok">${esc(w.t)}</span>`;
-  const v = wVocab(w), known = v && S.cards[v.id] && S.cards[v.id].reps;
-  return `<span class="tok w-${POS_CLS[w.pos] || "x"}${known ? " known" : ""}" data-w="${li}.${wi}"><small class="rom">${esc(w.rom) || "&nbsp;"}</small><span class="jw">${furiHTML(w.t, w.r)}</span></span>`;
+  st = st === undefined ? kwStatus(w) : st;
+  return `<span class="tok w-${POS_CLS[w.pos] || "x"}${st ? " kw-" + st : ""}" data-w="${li}.${wi}"><small class="rom">${esc(w.rom) || "&nbsp;"}</small><span class="jw">${furiHTML(w.t, w.r)}</span></span>`;
 }
 function wLines() {
   const box = $("#wlines"); W.cur = -1;
   const en = wTimed() && wTimed(W.en) ? SUBS.align(W.jp, W.en) : W.jp.map((_, i) => (W.en[i] ? W.en[i].t : "")); // untimed translations pair line by line
   W.words = W.jp.map(c => wWords(c.t)); W.enA = en;
-  box.innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><button class="wstar ${S.custom[wLineId(i)] ? "on" : ""}" data-save="${i}" aria-label="Save this line as a card" title="Save as a card">${S.custom[wLineId(i)] ? "★" : "☆"}</button><div class="toks jp">${W.words[i].map((w, j) => wTok(w, i, j)).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
+  const st = kwStats(W.words), pan = $("#wkw"); if (pan) pan.innerHTML = kwPanelHTML(st, wMusic() ? "song" : "episode");
+  box.innerHTML = W.jp.map((c, i) => { const one = KNOW.oneNew(st.per[i]);
+    return `<div class="wl ${one ? "one-new" : ""}" data-i="${i}"><button class="wstar ${S.custom[wLineId(i)] ? "on" : ""}" data-save="${i}" aria-label="Save this line as a card" title="Save as a card">${S.custom[wLineId(i)] ? "★" : "☆"}</button>${one ? `<span class="one">1 new</span>` : ""}<div class="toks jp">${W.words[i].map((w, j) => wTok(w, i, j, st.per[i][j])).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`; }).join("")
     || (wMusic()
       ? `<div class="wempty"><b>How it works</b><ol><li>Pick a song (mp3, m4a, flac…) from your phone.</li><li>Add the <b>Japanese lyrics</b>. A synced .lrc file plays along by itself (search "&lt;song&gt; lrc", e.g. lrclib.net). Plain lyrics work too: pick a .txt file or paste them, then tap along once to time them.</li><li>An English translation is optional: .lrc, or plain text with one line per Japanese line.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`
       : `<div class="wempty"><b>How it works</b><ol><li>Get <b>Japanese</b> subtitles for your episode: an .srt or .ass file (search "&lt;anime&gt; japanese subtitles", e.g. Jimaku or Kitsunekko).</li><li>Pick the video and the subtitle file above. English subtitles are optional.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`);
 }
 function wOpts() {
   const o = WO(), box = $("#wlines"); if (!box) return;
+  box.classList.toggle("kw-off", !o.kw); box.classList.toggle("only-one", !!o.one); box.classList.toggle("blind", !!o.blind);
   box.classList.toggle("no-rom", !o.rom); box.classList.toggle("no-furi", !o.furi); box.classList.toggle("en-blur", o.en === "blur"); box.classList.toggle("en-hide", o.en === "hide");
-  $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); });
+  $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); b.setAttribute("aria-pressed", String(k === "en" ? o.en !== "hide" : !!o[k])); });
   $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
   $$("[data-wr]").forEach(b => b.classList.toggle("on", +b.dataset.wr === o.rate));
   $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×";
@@ -1779,19 +1868,35 @@ function wSheet(w) {
       <ol>${e.slice(3).map((s, si, ss) => `<li>${s[0].length && (!si || s[0].join() !== ss[si - 1][0].join()) ? `<span class="sh-pos">${esc(s[0].map(tag).join(", "))}</span> ` : ""}${esc(s[2])}${s[1].length ? ` <span class="small muted">(${esc(s[1].map(tag).join(", "))})</span>` : ""}</li>`).join("")}</ol></div>`).join("")}
     ${!ents.length && v ? `<div class="sh-h">Meaning</div><p>${esc(v.e)}</p>` : ""}
     ${!ents.length && !v && !part ? `<p class="muted small">${n ? "Not in the dictionary. Often a name, a sound effect or slang." : "Not in the JLPT word list. The Android app has the full dictionary."}</p>` : ""}
-    ${v ? `<div class="bar">${S.cards[v.id] ? `<span class="tag">In your cards · N${v.lv}</span>` : `<button class="btn" data-act="wadd" data-id="${esc(v.id)}">+ Add to my cards</button><span class="small muted">JLPT N${v.lv} word</span>`}</div>` : ""}`;
+    ${v ? `<div class="bar">${S.cards[v.id] ? `<span class="tag">In your cards · N${v.lv}</span>` : `<button class="btn" data-act="wadd" data-id="${esc(v.id)}">+ Add to my cards</button><span class="small muted">JLPT N${v.lv} word</span>`}</div>`
+      : ents[0] && !customFor(kwKey(w)) ? `<div class="bar"><button class="btn" data-act="wcustom">+ Add to my cards</button><span class="small muted">not a JLPT list word</span></div>` : ""}
+    ${kwStatus(w) || (S.kw || {})[kwKey(w)] ? `<div class="bar small"><span class="muted">This word:</span>${[[1, "I know it"], [2, "Ignore (name, noise)"], [0, "Reset"]].map(([x, l]) => `<button class="pill sm ${((S.kw || {})[kwKey(w)] || 0) === x ? "on" : ""}" data-act="wkw" data-v="${x}">${l}</button>`).join("")}</div>` : ""}`;
+  W.selEnt = ents[0] || null;
   sh.classList.add("open"); sh.scrollTop = 0; W.sel = w;
 }
-ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); };
+ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); KW_REFRESH(); };
+ACTS.wkw = d => { kwSet(kwKey(W.sel), +d.v); wSheet(W.sel); KW_REFRESH(); };
+// a word from the full dictionary (not on the JLPT lists) becomes one of your own cards
+ACTS.wcustom = () => {
+  const w = W.sel, e = W.selEnt; if (!w || !e) return;
+  const head = e[0][0] || e[1][0], r = e[1][0] || w.r, id = "c:" + hashId(head + "|" + r);
+  if (!S.custom[id]) { saveCustom({ id, w: head, r, e: e.slice(3).map(x => x[2]).slice(0, 2).join("; "), deck: "Words from shows", src: W.name || W.title || "", added: today() }); CUSTOM_BY_W = null; }
+  wSheet(w); KW_REFRESH();
+};
 // Save a subtitle/lyric line as your own sentence card (with readings from the word splitter and the aligned English)
 const wLineId = i => "s:" + hashId(W.jp[i] ? W.jp[i].t : "");
 const mmss = t => `${Math.floor(t / 60)}:${z2(Math.floor(t % 60))}`;
-function wSaveLine(i) {
+function wSaveLine(i, v) {
   const c = W.jp[i]; if (!c) return; const id = wLineId(i);
   if (S.custom[id]) { if (confirm("Remove this line from your cards?")) deleteCustom(id); }
   else {
     const words = W.words[i] || [], name = (W.name || W.sub || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, "");
     saveCustom({ id, w: c.t, r: words.map(x => (x.r || (HAS_KANJI.test(x.t) ? "" : x.t))).join("") || c.t, fu: words.map(x => [x.t, x.r || ""]), e: (W.enA || [])[i] || "", deck: `${wMusic() ? "Music" : "Watch"}: ${name}`, src: `${name}${c.s != null ? " · " + mmss(c.s) : ""}`, added: today() });
+    // keep the actor's (or singer's) real voice with the card: replay the line once and record it
+    if (v && W.url && c.s != null && c.e != null && WO().clip && canClip(v)) {
+      const st = $("#wstat"); if (st) st.textContent = "Saving the line's audio…";
+      captureClip(v, c.s + W.off, c.e + W.off).then(blob => { if (blob && S.custom[id]) { clipPut(id, blob); S.custom[id].clip = 1; ITEMS[id].clip = 1; save(); } if (st) st.textContent = blob ? "Saved with its audio ✓" : "Saved (audio couldn't be recorded here)"; });
+    }
   }
   const b = $(`.wstar[data-save="${i}"]`); if (b) { const on = !!S.custom[id]; b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; }
 }
@@ -1810,14 +1915,15 @@ VIEWS.watch = () => {
     ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
     <div class="wctl"><button class="btn ghost sm" data-wc="prev" aria-label="Previous line">‹ Prev</button><button class="btn sm" data-wc="replay" aria-label="Replay line">↻ Replay</button><button class="btn ghost sm" data-wc="next" aria-label="Next line">Next ›</button>
-      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button><button class="btn ghost sm" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both">🎙 Shadow</button></div>
-    <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button>
+      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button><button class="btn ghost sm tg" data-wo="loop" title="Repeat the current line until you turn this off">🔁 Loop line</button><button class="btn ghost sm" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both">🎙 Shadow</button><button class="btn ghost sm" data-wc="dict" title="Hear the line and type what you hear">✎ Dictation</button></div>
+    <div id="wdict" class="wdict" hidden></div>
+    <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="one" title="Show only lines with exactly one new word">1-new lines</button><button class="pill sm tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check">Hear first</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio on the card">Save audio</button>
       <details class="wmore"><summary class="pill sm">Sync</summary>
       <span class="wsync">${mu ? "Lyrics" : "Subtitle"} timing <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
       ${wTimed() ? `<span class="wsync"><button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}</span>` : ""}</details></div>
     <div class="wctl small wspeed"><span class="muted">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}
       <input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
-    <div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
+    <div id="wkw"></div><div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
   const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
   const fit = () => { box.style.height = Math.max(240, innerHeight - box.getBoundingClientRect().top - window.scrollY - 10) + "px"; };
@@ -1842,9 +1948,15 @@ VIEWS.watch = () => {
 
   const cueAt = t => { if (syncing) return wNextSync(); let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) if (t < W.jp[k].e + W.off) i = k; return i; };
   const lastStarted = t => { let i = 0; if (syncing) return Math.max(0, wNextSync() - 1); for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) i = k; return i; };
-  const seek = i => { if (!W.jp[i] || W.jp[i].s == null || !W.url) return; W.held = -1; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
+  const seek = (i, stop) => { if (!W.jp[i] || W.jp[i].s == null || !W.url) return; W.held = -1; W.stopAt = stop ? i : -1; if (WO().loop) W.loopI = i; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
+  W.loopI = -1; W.stopAt = -1;
+  // listening time counts toward your daily study (and the streak); real time while playing, not media time
+  let lastT = 0; v.addEventListener("timeupdate", () => { const now = Date.now(); if (!v.paused && lastT && now - lastT < 3000) imLog(mu ? "m" : "w", (now - lastT) / 1000); lastT = v.paused ? 0 : now; });
+  v.addEventListener("pause", () => { lastT = 0; imFlush(); });
   const update = () => {
     const t = v.currentTime, i = cueAt(t);
+    if (WO().loop && !syncing && W.loopI >= 0 && W.jp[W.loopI] && W.jp[W.loopI].e != null && !v.paused && t >= W.jp[W.loopI].e + W.off - 0.05) { v.currentTime = W.jp[W.loopI].s + W.off + 0.01; return; }
+    if (W.stopAt >= 0 && W.jp[W.stopAt] && !v.paused && t >= W.jp[W.stopAt].e + W.off - 0.05) { v.pause(); W.held = W.stopAt; W.stopAt = -1; }
     if (WO().auto && !syncing && W.cur >= 0 && W.held !== W.cur && !v.paused && t >= W.jp[W.cur].e + W.off - 0.08) { v.pause(); W.held = W.cur; }
     if (i === W.cur) return; W.cur = i;
     $$(".wl.on", box).forEach(e => e.classList.remove("on"));
@@ -1861,6 +1973,7 @@ VIEWS.watch = () => {
     if (c === "next") seek(Math.min(W.jp.length - 1, W.cur >= 0 || !W.jp.length || W.jp[i].s + W.off > t ? i + 1 : i));
     if (c === "early" || c === "late") { W.off = Math.round((W.off + (c === "late" ? 0.25 : -0.25)) * 100) / 100; wSave(); W.cur = -2; update(); }
     if (c === "shadow") shadow(i);
+    if (c === "dict") dictate(i);
     wOpts();
   }));
   // Speed: presets or the slider (0.25×–2×), remembered across videos and songs; the browser keeps the pitch natural.
@@ -1870,6 +1983,8 @@ VIEWS.watch = () => {
   v.addEventListener("loadedmetadata", () => { v.playbackRate = o.rate; }); // a new source resets the rate
   $$(".wcard [data-wo]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
+    if (k === "loop") W.loopI = o.loop ? (W.cur >= 0 ? W.cur : lastStarted(v.currentTime)) : -1;
+    if (k === "blind") $$(".wl.rev", box).forEach(e => e.classList.remove("rev"));
     save(); wOpts();
   }));
   // Tap-along timing for plain lyrics: each tap stamps the highlighted line's start (and the previous line's end).
@@ -1901,14 +2016,35 @@ VIEWS.watch = () => {
     try { stat("● Your turn: say the line"); const clip = await recordClip(dur * 1000 + 1200); stat("You:"); const a = new Audio(clip); await a.play(); a.onended = () => { stat("Original:"); seek(i); setTimeout(() => { if (W.cur === i) v.pause(); stat(); }, dur * 1000 + 300); }; }
     catch (err) { stat(err.message || "Microphone blocked: allow it in site settings."); }
   };
+  // Dictation on a real line: hear it (stops at the end of the line), type it in kana or romaji, see how close you got
+  const dictate = i => {
+    const cue = W.jp[i], box2 = $("#wdict"); if (!cue || cue.s == null || !W.url) return alert(`Pick the ${mu ? "song" : "video"} and timed ${mu ? "lyrics" : "subtitles"} first.`);
+    const target = (W.words[i] || []).map(w => (w.pos === "記号" ? "" : w.r || w.t)).join("");
+    box2.hidden = false; box2.dataset.i = i;
+    box2.innerHTML = `<div class="small"><b>Dictation:</b> type what you hear (romaji or kana). <button class="pill sm" data-dx="again">↻ Hear again</button> <button class="pill sm" data-dx="close">✕</button></div>
+      <input id="wdin" class="kin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type, then Enter"><div id="wdprev" class="jp preview"></div><div id="wdres"></div>`;
+    $$(".wl.rev", box).forEach(e => e.classList.remove("rev"));
+    const inp = $("#wdin"); inp.focus(); seek(i, true);
+    inp.addEventListener("input", () => ($("#wdprev").textContent = IME.toKana(inp.value)));
+    inp.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter" || !inp.value.trim()) return; ev.preventDefault();
+      const got = SAY.norm(IME.toKana(inp.value)), want = SAY.norm(target), sc = Math.round(SAY.similar(got, want) * 100), ok = sc >= 85;
+      drillLog("dict", ok, "listen:show");
+      $("#wdres").innerHTML = `<div class="ans ${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"} ${sc}% match</div><div class="jp">${esc(cue.t)}</div><div class="jp small muted">${esc(target)}</div>`;
+      const el = box.querySelector(`[data-i="${i}"]`); if (el) el.classList.add("rev");
+    });
+  };
+  $("#wdict").addEventListener("click", e => { const b = e.target.closest("[data-dx]"); if (!b) return; if (b.dataset.dx === "close") { $("#wdict").hidden = true; return; } seek(+$("#wdict").dataset.i, true); });
   box.addEventListener("click", e => {
-    const sv = e.target.closest("[data-save]"); if (sv) { wSaveLine(+sv.dataset.save); return; }
+    const sv = e.target.closest("[data-save]"); if (sv) { wSaveLine(+sv.dataset.save, v); return; }
+    const bl = e.target.closest(".blind .wl:not(.rev)"); if (bl) { bl.classList.add("rev"); return; } // hear first: the first tap only reveals the line
     const tk = e.target.closest("[data-w]");
     if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }
     const en = e.target.closest(".en-blur .en"); if (en) { en.classList.toggle("rev"); return; }
     const l = e.target.closest(".wl"); if (l) { ACTS.wclose(); seek(+l.dataset.i); }
   });
 
+  KW_REFRESH = () => { const y = box.scrollTop; wLines(); wOpts(); box.scrollTop = y; if (W.cur >= 0) { const el = box.querySelector(`[data-i="${W.cur}"]`); if (el) el.classList.add("on"); } };
   wLines(); wOpts(); stat(); fit(); if (syncing) syncUI();
   if (!WNLP) {
     stat("Loading dictionary…");
@@ -1916,12 +2052,3 @@ VIEWS.watch = () => {
   }
 };
 
-// ---------- boot ----------
-// Installable app (manifest + offline cache) only when served over http(s); a file:// page can't use either
-if (/^https?:/.test(location.protocol)) {
-  const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest"; document.head.appendChild(l);
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
-}
-render();
-scheduleReminder();
-autoSync();

@@ -1,6 +1,6 @@
 // Offline cache for the installed app (build.py copies this next to n5-dojo.html and stamps the version).
 // The app page is cached on install; PDFs and audio are cached the first time you open them.
-const CACHE = "n5dojo-fea350f991";
+const CACHE = "n5dojo-9dd64b3a9b";
 const CORE = ["n5-dojo.html", "manifest.webmanifest", "n5-dojo-icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("n5dojo-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

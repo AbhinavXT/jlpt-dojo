@@ -8,7 +8,7 @@ A self-contained, offline Japanese course: study materials, a 31-week N5 plan, l
 
 | Path | What |
 |---|---|
-| `n5-dojo.html` | The app (built file, ~2.2 MB): FSRS spaced repetition, pitch accent and verb forms on word cards, a speaking drill and shadowing, your own cards and saved anime/song lines, weak-spot drills, weekly summary, kana/vocab/kanji/grammar for N5–N1, **handwriting cards graded stroke by stroke**, 11 drills that unlock as you learn (listening ladder, kana sprint, survival phrases…), 20 Guide lessons, real example sentences with furigana, mocks per level, roadmap |
+| `n5-dojo.html` | The app (built file, ~2.3 MB): Watch/Music and a Reader that colour every word by whether you know it and tell you how much of a show, song or text you understand, hands-free audio reviews, a pitch accent drill that draws your voice's pitch, an optional AI conversation partner, FSRS spaced repetition, pitch accent and verb forms on word cards, a speaking drill and shadowing, your own cards and saved anime/song lines, weak-spot drills, weekly summary, kana/vocab/kanji/grammar for N5–N1, **handwriting cards graded stroke by stroke**, 11 drills that unlock as you learn (listening ladder, kana sprint, survival phrases…), 20 Guide lessons, real example sentences with furigana, mocks per level, roadmap |
 | `n5-dojo/PLAN.md` | Study plan: daily routine, N5 31-week plan, N4–N1 roadmap, methods, sources |
 | `n5-dojo/src/` | App source: `app.js`, `core.js` (FSRS, romaji→kana, conjugation, numbers), data files, styles |
 | `n5-dojo/tests/` | `unit.test.js` (engine + data integrity), `e2e.js` (Playwright walkthrough) |
@@ -41,6 +41,15 @@ npm run check    # all of the above
 ```
 
 CI (`.github/workflows/ci.yml`) rebuilds the app, fails if the committed `n5-dojo.html` is stale, and runs both test suites.
+
+## Learning from real Japanese
+- **Watch / Music:** a video or song plus its subtitle or lyric file. Every word is coloured known (green), learning (yellow) or new (orange underline). The coverage panel says how much of the episode you already know and lists its new words, most frequent first, to learn or mark as known/ignored. Lines with exactly one new word are marked *1 new*. Also: loop a line, *Hear first* (lines stay blurred until you tap), dictation on any line, and starring a line saves its **real audio** with the card (Chrome/Android; kept in the browser, not in exports).
+- **Reader (More → Reader):** paste any text (NHK News Web Easy, a graded reader) or open the built-in passages. Same colours and coverage, tap a word for its meaning, hear each sentence or the whole text, save sentences as cards. *Easier* shows furigana on everything and the translation, *Normal* only over kanji you haven't learned, *Harder* nothing.
+- **Hands-free review:** your due words as an audio course for walking or commuting: prompt, a pause to answer out loud, the answer twice, an example sentence. Mark ✓/✗ (or let the mic check you) to grade due cards. Keeps the screen on; headphone buttons pause and skip.
+- **Pitch accent drill (Drills):** say a word with が after it and see your voice's pitch drawn over its high/low pattern; each rise and fall is checked. Runs on the device.
+- **Conversation partner (optional, online):** role-plays (café, station, self-introduction, free talk…) at your level, using the words you know, with a correction and a hint for every message. Needs your own Anthropic API key, which stays in that browser (never in exports or sync); usage is billed to your account.
+- **Time and streak:** time in Watch, Music, Reader, hands-free and conversation counts toward a daily listening/reading goal and the streak; Stats shows hours against the level's estimate. A streak freeze, earned every 7 days in a row (up to 2), covers a missed day.
+- **Typed grammar:** grammar cards you know well (7+ days) ask you to type the missing part instead of picking it.
 
 ## Progress and sync
 Progress is stored in each browser. Two ways to keep devices in step:

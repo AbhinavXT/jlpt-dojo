@@ -291,3 +291,57 @@ ul.days li.today{background:color-mix(in srgb,var(--accent) 10%,transparent);fon
 .wstar{position:absolute;top:6px;right:6px;border:0;background:transparent;font-size:20px;color:var(--muted);cursor:pointer;padding:4px;line-height:1}
 .wstar.on{color:var(--mid)}
 table.exam td{vertical-align:top}
+/* ---- word knowledge (Watch, Music, Reader): known / learning / new ---- */
+.kw-known .jw,.rdtext .kw-known{color:var(--ok)}
+.tok.kw-learning{background:color-mix(in srgb,var(--mid) 16%,transparent)}
+.tok.kw-new{border-bottom-color:#e07b2a!important;border-bottom-style:solid}
+.rdtext .tok.kw-new{border-bottom:2px solid #e07b2a}
+.kw-off .tok.kw-known .jw{color:inherit}.kw-off .tok.kw-learning{background:none}.kw-off .tok.kw-new{border-bottom-color:var(--line)!important}
+.one{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#e07b2a;border-radius:8px;padding:0 6px;margin-left:4px;vertical-align:middle}
+.wl .one{position:absolute;right:6px;bottom:6px}
+.only-one .wl:not(.one-new){display:none}
+.kw-off .wl .one{display:none}
+.blind .wl:not(.rev) .toks,.blind .wl:not(.rev) .en{filter:blur(7px)}
+.kwp{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.kwp summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.covbar{display:inline-flex;width:120px;height:8px;border-radius:4px;background:#e07b2a55;overflow:hidden;vertical-align:middle}
+.covbar .kk{background:var(--ok)}.covbar .kl{background:var(--mid)}
+.kwlist{max-height:260px;overflow:auto;margin-top:6px}
+.kwrow{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.kwrow .jp{font-size:18px;min-width:4em}
+.wdict{margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}
+.wdict[hidden]{display:none}
+/* ---- Reader ---- */
+.rdtext{font-size:22px;line-height:2.1}
+.rdtext p{margin:0 0 14px}
+.rdtext .tok{display:inline;font-size:inherit;padding:0;border-radius:3px;line-height:inherit}
+.rdtext .tok[data-w]{border-bottom:none;cursor:pointer}
+.rdtext.sup-hard .tok{background:none!important;border-bottom:none!important;color:inherit!important}
+.rdtext ruby rt{font-size:11px}
+.rs.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:4px}
+.rsb{border:none;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0 2px;vertical-align:super}
+.rsb.on{color:var(--mid)}
+.srcs{display:grid;gap:8px}
+.src{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:var(--surface2);text-decoration:none;color:var(--text)}
+.src .tag{align-self:flex-start;margin:2px 0}
+.chart.im{grid-template-columns:repeat(14,1fr)}.chart.im span{background:var(--grammar)}
+/* ---- hands-free ---- */
+.hfstage{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;margin:12px 0}
+/* ---- pitch drill ---- */
+.pitchsvg{width:100%;max-width:420px;display:block;margin:10px auto 0}
+.pitchsvg rect{fill:var(--surface2)}.pitchsvg rect.odd{fill:var(--surface)}
+.pitchsvg text{font-size:13px;fill:var(--muted);font-family:var(--jp)}
+.pitchsvg .exp{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4}
+.pitchsvg .you{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+/* ---- conversation ---- */
+.tlog{max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
+.tmsg{max-width:88%;padding:10px 12px;border-radius:14px;background:var(--surface2)}
+.tmsg.me{align-self:flex-end;background:color-mix(in srgb,var(--vocab) 14%,var(--surface))}
+.tmsg.ai>.jp:first-child{font-size:20px}
+.tmsg .pill{margin:4px 4px 0 0}
+.tmsg.busy{opacity:.6}
+.tsay{cursor:pointer}
+.tenb{filter:blur(5px);cursor:pointer;transition:filter .15s}.tenb.rev{filter:none}
+.tfix{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.tform{margin-top:10px}.tform textarea{width:100%;font-size:18px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.rdplay{display:inline-flex;gap:6px;white-space:nowrap}

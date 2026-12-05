@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -245,6 +245,43 @@ t("pitch.json covers most vocab with valid accents", () => {
   ok(keys.length > 5000, "coverage " + keys.length);
   keys.forEach(k => { ok(/^\d+(,\d+)*$/.test(P[k]), "accent " + k); const [w, r] = k.split("|"); ok(w && r, "key " + k); ok(+P[k].split(",")[0] <= ACCENT.morae(r.replace(/[～〜]/g, "")).length, "accent beyond word length " + k); });
   eq(P["箸|はし"], "1"); eq(P["橋|はし"], "2"); eq(P["雨|あめ"], "1"); eq(P["飴|あめ"], "0");
+});
+
+// ---- pitch tracking (pitch accent drill) ----
+const tone = (segs, sr = 44100) => { const out = []; let ph = 0; for (const [f, d] of segs) for (let i = 0; i < d * sr; i++) { if (f) { ph += 2 * Math.PI * f / sr; out.push(0.3 * Math.sin(ph) + 0.1 * Math.sin(2 * ph)); } else out.push(0); } return Float32Array.from(out); };
+t("PITCHA finds the pitch of a tone", () => {
+  for (const f of [110, 180, 260]) { const tr = PITCHA.track(tone([[f, 0.5]]), 44100), m = PITCHA.median(tr.f0); ok(Math.abs(m - f) / f < 0.03, `${f} Hz → ${m}`); }
+  ok(PITCHA.track(new Float32Array(44100), 44100).f0.every(v => v == null), "silence is unvoiced");
+});
+t("PITCHA scores rises and falls per mora", () => {
+  const x = tone([[0, 0.15], [150, 0.25], [220, 0.25], [220, 0.25], [140, 0.25], [0, 0.15]]), tr = PITCHA.track(x, 44100), mm = PITCHA.moraMeans(PITCHA.semis(tr.f0), 4);
+  eq(mm.means.length, 4);
+  const naka = PITCHA.score(mm.means, [false, true, true, false]); ok(naka.ok && naka.total === 2, "L-H-H-L matches " + JSON.stringify(naka)); eq(naka.drop, 3);
+  const atama = PITCHA.score(mm.means, [true, false, false, false]); ok(!atama.ok && atama.steps[0].want === "down", "H-L-L-L does not match");
+  eq(PITCHA.moraMeans([null, null, 1], 3), null);
+});
+t("PITCHA.clean fixes octave jumps", () => { const c = PITCHA.clean([150, 150, 300, 150, 150, 150, 75, 150]); ok(c.every(v => Math.abs(v - 150) < 1), JSON.stringify(c)); });
+
+// ---- word knowledge ----
+t("KNOW coverage and one-new lines", () => {
+  eq(KNOW.coverage(["known", "known", "learning", "new", null]), { known: 2, learning: 1, new: 1, n: 4, pct: 75, knownPct: 50 });
+  eq(KNOW.coverage([null]).pct, 0);
+  ok(KNOW.oneNew(["known", "new", null]), "one new of two"); ok(!KNOW.oneNew(["new"]), "a lone word isn't a mining line"); ok(!KNOW.oneNew(["new", "new", "known"]), "two new");
+});
+
+// ---- conversation partner ----
+t("TUTOR.parse reads the reply, tolerating fences and missing fields", () => {
+  const r = TUTOR.parse('```json\n{"reply_ja":" こんにちは ","reply_kana":"こんにちは","reply_en":"Hello","hint_en":"","feedback":{"ok":false,"corrected_ja":"わたしは","explanation_en":"x"},"new_words":[{"w":"名前","r":"なまえ","e":"name"},{"w":"x"}]}\n```');
+  eq(r.reply_ja, "こんにちは"); eq(r.feedback.ok, false); eq(r.new_words.length, 1);
+  eq(TUTOR.parse('{"reply_ja":"はい"}').feedback.ok, true);
+  eq(TUTOR.parse("no json"), null); eq(TUTOR.parse('{"reply_ja":""}'), null); eq(TUTOR.parse("{bad json}"), null);
+});
+t("TUTOR schema and system prompt", () => {
+  const sc = TUTOR.SCHEMA; eq(sc.additionalProperties, false); eq(sc.required.slice().sort(), Object.keys(sc.properties).sort());
+  eq(sc.properties.feedback.required.slice().sort(), Object.keys(sc.properties.feedback.properties).sort());
+  const sys = TUTOR.system({ level: 5, scenario: "café clerk", words: ["水", "本"], grammar: ["N です"] });
+  ok(sys.includes("JLPT N5") && sys.includes("café clerk") && sys.includes("水、本") && sys.includes("です/ます"), sys);
+  ok(!TUTOR.system({ level: 2, scenario: "x", words: [], grammar: [] }).includes("Words the learner"), "no empty word list");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

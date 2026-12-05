@@ -9,12 +9,13 @@ const fakeVoice = () => {
   const v = { lang: "ja-JP", name: "Fake JA", voiceURI: "fake", default: true, localService: true };
   window.__spoken = [];
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-  Object.defineProperty(window, "speechSynthesis", { value: { getVoices: () => [v], speak: u => window.__spoken.push(u.text), cancel() {}, onvoiceschanged: null }, configurable: true });
+  const en = { lang: "en-US", name: "Fake EN", voiceURI: "fake-en", default: false, localService: true };
+  Object.defineProperty(window, "speechSynthesis", { value: { getVoices: () => [v, en], speak: u => { window.__spoken.push(u.text); if (u.onend) setTimeout(() => u.onend(), 5); }, cancel() {}, onvoiceschanged: null }, configurable: true });
 };
 let step = 0; const log = m => console.log(`${++step}. ${m}`);
 const errs = [];
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {}); // E2E_CHANNEL=chrome uses an installed Google Chrome
   const ctx = await b.newContext({ viewport: { width: 420, height: 900 } });
   await ctx.addInitScript(fakeVoice);
   const p = await ctx.newPage();
@@ -24,6 +25,7 @@ const errs = [];
   const go = async h => { await p.goto(URL + h); await p.waitForTimeout(80); };
   const shot = async n => SHOTS && p.screenshot({ path: path.join(SHOTS, n + ".png"), fullPage: true });
   const ev = (f, a) => p.evaluate(f, a);
+  const settle = () => p.waitForFunction(() => document.querySelector(".opt") && new Promise(r => setTimeout(() => r(true), 120))); // let the #exam hashchange land before answering
   // handwrite a character on the pad by tracing KanjiVG's own stroke samples with the mouse
   const write = async (ch, { reverseFirst = false } = {}) => {
     await p.waitForSelector("#wpad canvas");
@@ -164,9 +166,9 @@ const errs = [];
   log("all 6 drills OK " + JSON.stringify(Object.fromEntries(Object.entries(dr).filter(([k]) => k !== "conjOpt").map(([k, v]) => [k, `${v.ok}/${v.n}`]))));
 
   // 6. tests
-  await go("#test"); await p.click('[data-kind=quick]'); for (let i = 0; i < 15; i++) { await p.click(".opt"); await p.click("[data-act=tnext]"); }
+  await go("#test"); await p.click('[data-kind=quick]'); await settle(); for (let i = 0; i < 15; i++) { await p.click(".opt"); await p.click("[data-act=tnext]"); }
   for (const lv of [5, 4, 3, 2, 1]) {
-    await go("#test"); await p.click(`[data-kind=full][data-lv="${lv}"]`);
+    await go("#test"); await p.click(`[data-kind=full][data-lv="${lv}"]`); await settle();
     const info = await ev(() => ({ n: TEST.qs.length, secs: [...new Set(TEST.qs.map(q => q.sec))], bad: TEST.qs.filter(q => q.ans < 0 || new Set(q.opts).size !== q.opts.length).length }));
     if (info.n < 25 || info.bad) throw new Error(`mock N${lv} malformed ${JSON.stringify(info)}`);
     if (lv === 5) await shot("11-mock-q");
@@ -273,6 +275,79 @@ const errs = [];
   await p2.goto(URL + "#settings"); await p2.fill("#impText", full); await p2.click("[data-act=importText]");
   if (!(await p2.evaluate(id => !!S.custom[id] && ITEMS[id] && ITEMS[id].type === "custom", cid))) throw new Error("import should bring custom cards");
   log("v5: More tab, My cards + deck review, saved lyric line, weak-spot focus drills, Say it, stats, exam format, reminder .ics, pitch + verb forms, custom-card import");
+
+  // 8d. v2.2: word knowledge in Watch, Reader, hands-free, pitch drill, conversation partner, typed grammar, streak freeze, immersion time
+  await go("#watch");
+  await p.waitForSelector("#wkw .kwp"); if (!/You know \d+%/.test(await p.textContent("#wkw summary"))) throw new Error("coverage panel in Watch");
+  const nNew = await ev(() => document.querySelectorAll(".wl .tok.kw-new").length); if (!nNew) throw new Error("new words should be marked");
+  await p.click("#wkw summary"); const kk = await p.getAttribute(".kwrow [data-act=kwmark][data-v='1']", "data-k");
+  await p.click(`.kwrow [data-act=kwmark][data-v='1'][data-k="${kk}"]`);
+  if ((await ev(k => S.kw[k], kk)) !== 1 || (await ev(() => document.querySelectorAll(".wl .tok.kw-new").length)) >= nNew) throw new Error("marking a word known should recolour");
+  await p.click("[data-wo=blind]"); if (!(await ev(() => $("#wlines").classList.contains("blind")))) throw new Error("hear-first mode");
+  await p.click(".wl[data-i='1'] .toks"); if (!(await ev(() => document.querySelector(".wl[data-i='1']").classList.contains("rev")))) throw new Error("first tap should reveal the line");
+  await p.click("[data-wo=blind]"); await p.click("[data-wo=loop]"); if (!(await ev(() => S.settings.watch.loop))) throw new Error("loop toggle"); await p.click("[data-wo=loop]");
+  await p.click("[data-wo=one]"); await p.click("[data-wo=one]");
+  await shot("24-watch-coverage");
+  // Reader: paste a text, colours + coverage, tap a word, support levels, save a sentence, read aloud; built-in passage
+  await go("#reader"); await p.fill("#rdForm [name=t]", "テスト"); await p.fill("#rdForm [name=x]", "わたしは 毎朝 六時に おきます。\n\n電車で 学校へ 行きます。猫が好きです。"); await p.click("#rdForm button");
+  await p.waitForSelector("#rdtext .rs"); if ((await p.$$("#rdtext .rs")).length !== 3) throw new Error("reader should split 3 sentences");
+  if (!(await p.$("#rdkw .kwp"))) throw new Error("reader coverage panel");
+  await p.click("#rdtext .tok[data-w]"); await p.waitForSelector("#wsheet.open"); await p.click("[data-act=wclose]");
+  await p.click("[data-rs=hard]"); if (!(await p.$("#rdtext.sup-hard")) || (await p.$("#rdkw .kwp"))) throw new Error("harder support hides colours");
+  await p.click("[data-rs=easy]"); if (!(await p.$("#rdtext.sup-easy ruby"))) throw new Error("easier support shows furigana");
+  await p.click("[data-rsave='1']"); if (!(await ev(() => Object.values(S.custom).some(c => c.deck === "Reader: テスト" && c.w.startsWith("電車"))))) throw new Error("reader sentence card");
+  await ev(() => (window.__spoken = [])); await p.click("[data-rd=all]"); await p.waitForFunction(() => window.__spoken.length >= 3, null, { timeout: 8000 });
+  await shot("25-reader");
+  await go("#reader/b0"); if (!(await p.$("#rdtext .tok"))) throw new Error("built-in passage in reader");
+  // hands-free review (fake voices end at once): English prompt, Japanese answer, a mark, stop
+  await ev(() => { S.settings.hf = { mode: "speak", gap: 2, mic: false, sent: false }; save(); window.__spoken = []; });
+  await go("#handsfree"); await p.click("#hfForm button"); await p.waitForSelector(".hf");
+  await p.waitForFunction(() => window.__spoken.length >= 3, null, { timeout: 15000 });
+  const first = await ev(() => ITEMS[HF.ids[0]]); const sp = await ev(() => window.__spoken.slice(0, 3));
+  if (!sp[0] || /[぀-ヿ一-龯]/.test(sp[0]) || sp[1] !== (await ev(it => hfJp(it), first))) throw new Error("hands-free order: " + JSON.stringify(sp));
+  await p.click("[data-act=hfmark][data-v='1']"); await shot("26-handsfree"); await p.click("[data-act=hfstop]");
+  if (!(await p.textContent("#app")).includes("Hands-free done")) throw new Error("hands-free end");
+  if (!(await ev(() => (S.log[today()].im || {}).a > 0))) throw new Error("hands-free time should be logged");
+  // pitch drill: the view, and the analysis + drawing on a synthetic low-high-high voice (heiban word + が)
+  await go("#drills/pitch"); await p.waitForSelector(".pitch"); await shot("27-pitch");
+  const svgOk = await ev(() => { const sr = 16000, x = []; let ph = 0; [[0, .1], [150, .2], [210, .2], [210, .2], [0, .1]].forEach(([f, d]) => { for (let i = 0; i < d * sr; i++) { if (f) { ph += 2 * Math.PI * f / sr; x.push(.3 * Math.sin(ph)); } else x.push(0); } });
+    const tr = PITCHA.track(Float32Array.from(x), sr), st = PITCHA.semis(tr.f0), mm = PITCHA.moraMeans(st, 3), q = { morae: ["さ", "け", "が"], expect: [false, true, true] };
+    return PITCHA.score(mm.means, q.expect).ok && /class="you"/.test(pitchSVG(st, mm, q)); });
+  if (!svgOk) throw new Error("pitch analysis in page");
+  // typed grammar: a well-known grammar card asks you to type the blank
+  const gid = await ev(() => ORDER.grammar[5].find(id => /^[ぁ-んー]{1,8}$/.test(ITEMS[id].q[0][1])));
+  await ev(id => { introduce(id); Object.assign(S.cards[id], { ivl: 10, s: 10, d: 5, reps: 3, due: today(), lastDay: addDays(today(), -10), last: Date.now() - 864e6 }); save(); }, gid);
+  await ev(id => ACTS.reviewIds({ ids: id }), gid); await p.waitForSelector("#gin");
+  await p.fill("#gin", await ev(id => IME.toRomaji(ITEMS[id].q[0][1]), gid)); await p.press("#gin", "Enter");
+  if (!(await ev(() => SES.lastOk))) throw new Error("typed grammar answer judged wrong"); await p.keyboard.press("Enter");
+  // streak freeze: studied 2 and 3 days ago, missed yesterday, 1 freeze → covered
+  await ev(() => { const a = addDays(today(), -3), b = addDays(today(), -2), y = addDays(today(), -1); S.log[a] = { r: 5, ok: 5, n: 0, sec: 60 }; S.log[b] = { r: 5, ok: 5, n: 0, sec: 60 }; delete S.log[y]; S.freeze = { n: 1, at: 0 }; S.created = addDays(today(), -30); save(); });
+  await go("#today"); if (!(await ev(() => S.log[addDays(today(), -1)].fz === 1 && S.freeze.n === 0 && streak() >= 2))) throw new Error("streak freeze " + JSON.stringify(await ev(() => [S.freeze, streak()])));
+  if (!(await p.textContent(".hero")).includes("streak freeze")) throw new Error("freezes on Today");
+  // conversation partner (API mocked): set up the key, open a scene, reply with feedback, save a word
+  const reqs = [];
+  await p.route("https://api.anthropic.com/v1/messages", async route => {
+    const req = route.request(); reqs.push({ h: req.headers(), b: JSON.parse(req.postData()) });
+    const turn = reqs.length, body = { reply_ja: turn === 1 ? "こんにちは！お名前は？" : "そうですか。どこから来ましたか？", reply_kana: "こんにちは！おなまえは？", reply_en: "Hello! What's your name?", hint_en: "Say your name.",
+      feedback: turn === 1 ? { ok: true, corrected_ja: "", explanation_en: "" } : { ok: false, corrected_ja: "わたしはアビです。", explanation_en: "Use は after わたし." }, new_words: [{ w: "名前", r: "なまえ", e: "name" }] };
+    await route.fulfill({ status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": "*" }, body: JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: JSON.stringify(body) }] }) });
+  });
+  await go("#talk"); await p.fill("#aiForm [name=key]", "sk-ant-test"); await p.click("#aiForm button");
+  await p.click("[data-act=talkGo][data-id=intro]"); await p.waitForSelector(".tmsg.ai:not(.busy)");
+  await p.fill("#tin", "watashi ga abi desu"); await p.press("#tin", "Enter");
+  await p.waitForSelector(".tfix"); if (!(await p.textContent(".tfix")).includes("わたしはアビです")) throw new Error("conversation feedback");
+  const r0 = reqs[0];
+  if (r0.h["x-api-key"] !== "sk-ant-test" || r0.h["anthropic-dangerous-direct-browser-access"] !== "true" || r0.b.model !== "claude-opus-5-5" || r0.b.output_config.format.type !== "json_schema" || r0.b.fallbacks !== "default") throw new Error("API request shape " + JSON.stringify(r0));
+  if (reqs[1].b.messages.length !== 3 || reqs[1].b.messages[1].content[0].type !== "thinking" || reqs[1].b.messages[2].content !== "わたしがあびです") throw new Error("conversation history " + JSON.stringify(reqs[1].b.messages));
+  await p.click("[data-act=talkWord][data-i='0'][data-j='0']"); if (!(await ev(() => Object.values(S.cards).length && (VOCAB_BY_READING["なまえ"] || []).some(v => S.cards[v.id])))) throw new Error("save word from conversation");
+  await shot("28-talk");
+  if ((await ev(() => JSON.stringify(S))).includes("sk-ant-test")) throw new Error("the API key must not be in the progress state");
+  await go("#settings"); if (!(await p.textContent("#app")).includes("Conversation partner")) throw new Error("settings: conversation");
+  await go("#stats"); if (!(await p.textContent("#app")).includes("Listening and reading")) throw new Error("stats: immersion");
+  // merge brings word marks, immersion time and freezes from another device
+  await ev(() => mergeState({ cards: {}, kw: { テスト語: 2 }, log: { "2026-01-02": { r: 0, ok: 0, n: 0, sec: 0, im: { w: 600 } } }, freeze: { n: 2, at: 99 } }, false));
+  if (!(await ev(() => S.kw["テスト語"] === 2 && S.log["2026-01-02"].im.w === 600 && S.freeze.at === 99))) throw new Error("merge of v2.2 data");
+  log("v2.2: Watch coverage + word marks + hear-first/loop, Reader (support levels, sentence cards, read-all), hands-free, pitch analysis, typed grammar, streak freeze, conversation (mocked API), immersion stats, merge");
 
   // 9. desktop screenshots
   const d = await b.newPage({ viewport: { width: 1200, height: 900 } }); await d.addInitScript(fakeVoice);

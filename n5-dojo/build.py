@@ -48,6 +48,8 @@ def write_pwa(version):
     sw = (SRC / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", version)
     (JP / "sw.js").write_text(sw, encoding="utf-8")
 
+APP_FILES = ["writer.js", "app.js", "immerse.js", "audio.js", "talk.js", "boot.js"]  # boot.js last: it renders the first view
+
 def main():
     vocab = load_vocab()
     dumps = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"))
@@ -61,7 +63,7 @@ def main():
         data += (SRC / name).read_text(encoding="utf-8") + "\n"
     html = (SRC / "template.html").read_text(encoding="utf-8")
     for tag, content in [("/*CSS*/", (SRC / "style.css").read_text(encoding="utf-8")),
-                         ("/*DATA*/", data), ("/*APP*/", (SRC / "writer.js").read_text(encoding="utf-8") + "\n" + (SRC / "app.js").read_text(encoding="utf-8"))]:
+                         ("/*DATA*/", data), ("/*APP*/", "\n".join((SRC / f).read_text(encoding="utf-8") for f in APP_FILES))]:
         assert "</script" not in content.lower() or tag == "/*CSS*/", tag
         html = html.replace(tag, content, 1)
     OUT.write_text(html, encoding="utf-8")

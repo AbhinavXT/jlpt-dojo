@@ -408,4 +408,111 @@ const ACCENT = (() => {
   return { morae, pattern, name };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT };
+// ---- Pitch tracking: find the voice's pitch over time in a recording, then check it against an accent pattern ----
+const PITCHA = (() => {
+  /** samples: Float32Array (mono), sr: sample rate. Returns { step (s), f0: [Hz | null per frame] }. YIN on a ~16 kHz copy. */
+  function track(samples, sr) {
+    const k = Math.max(1, Math.floor(sr / 16000)), r = sr / k, n = Math.floor(samples.length / k), x = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < k; j++) s += samples[i * k + j]; x[i] = s / k; }
+    const win = Math.round(r * 0.04), hop = Math.round(r * 0.01), tMin = Math.floor(r / 500), tMax = Math.ceil(r / 70), f0 = [], rms = [];
+    for (let s = 0; s + win + tMax <= n; s += hop) { let e = 0; for (let i = 0; i < win; i++) e += x[s + i] * x[s + i]; rms.push(Math.sqrt(e / win)); }
+    const gate = Math.max(0.008, 0.12 * Math.max(0, ...rms)), d = new Float32Array(tMax + 1);
+    for (let fi = 0, s = 0; fi < rms.length; fi++, s += hop) {
+      if (rms[fi] < gate) { f0.push(null); continue; }
+      let run = 0, tau = -1; d[0] = 1;
+      for (let t = 1; t <= tMax; t++) {
+        let sum = 0; for (let i = 0; i < win; i++) { const v = x[s + i] - x[s + i + t]; sum += v * v; }
+        run += sum; d[t] = run ? (sum * t) / run : 1;
+      }
+      for (let t = tMin; t < tMax; t++) if (d[t] < 0.15) { while (t + 1 < tMax && d[t + 1] < d[t]) t++; tau = t; break; }
+      if (tau < 0) { f0.push(null); continue; }
+      const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a - 2 * b + c, shift = den ? (a - c) / (2 * den) : 0;
+      f0.push(r / (tau + (Math.abs(shift) < 1 ? shift : 0)));
+    }
+    return { step: hop / r, f0: clean(f0) };
+  }
+  const median = a => { const s = a.filter(v => v != null).sort((p, q) => p - q); return s.length ? s[s.length >> 1] : null; };
+  /** Fix octave jumps, drop lone voiced frames, smooth with a 5-frame median. */
+  function clean(f0) {
+    const m = median(f0); if (!m) return f0;
+    let out = f0.map(f => (f == null ? null : f > 1.8 * m ? f / 2 : f < 0.55 * m ? f * 2 : f));
+    out = out.map((f, i) => (f != null && out[i - 1] == null && out[i + 1] == null ? null : f));
+    return out.map((f, i) => (f == null ? null : median(out.slice(Math.max(0, i - 2), i + 3))));
+  }
+  /** Semitones relative to the speaker's median pitch (null where unvoiced). */
+  const semis = f0 => { const m = median(f0); return f0.map(f => (f == null || !m ? null : 12 * Math.log2(f / m))); };
+  /** Split the voiced stretch into equal slots, one per mora (Japanese morae take roughly equal time); mean semitone per slot. */
+  function moraMeans(st, count) {
+    const v = st.map((s, i) => (s == null ? -1 : i)).filter(i => i >= 0); if (v.length < 4 || !count) return null;
+    const a = v[0], b = v[v.length - 1] + 1, out = [];
+    for (let k = 0; k < count; k++) {
+      const lo = a + Math.floor(((b - a) * k) / count), hi = a + Math.floor(((b - a) * (k + 1)) / count);
+      const xs = st.slice(lo, Math.max(hi, lo + 1)).filter(s => s != null);
+      out.push(xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : null);
+    }
+    return { means: out, start: a, end: b };
+  }
+  /** expect: booleans (high/low) per mora, particle included. Every expected rise/fall must show as ≥ 0.7 semitones that way. */
+  function score(means, expect) {
+    let total = 0, good = 0; const steps = [];
+    for (let i = 1; i < expect.length; i++) {
+      if (expect[i] === expect[i - 1]) continue;
+      const a = means[i - 1], b = means[i]; if (a == null || b == null) continue;
+      total++; const ok = expect[i] ? b - a > 0.7 : a - b > 0.7; if (ok) good++; steps.push({ i, ok, want: expect[i] ? "up" : "down", got: Math.round((b - a) * 10) / 10 });
+    }
+    // where the pitch fell the most (if it clearly fell): 1-based mora after which it drops
+    let drop = 0, big = -1.2; for (let i = 1; i < means.length; i++) if (means[i] != null && means[i - 1] != null && means[i] - means[i - 1] < big) { big = means[i] - means[i - 1]; drop = i; }
+    return { total, good, ok: total > 0 && good === total, steps, drop };
+  }
+  return { track, clean, semis, moraMeans, score, median };
+})();
+
+// ---- Word knowledge: how much of a text you already know (Watch, Music, Reader) ----
+const KNOW = (() => {
+  /** statuses: "known" | "learning" | "new" | null (not counted: particles, names, symbols). */
+  function coverage(statuses) {
+    const c = { known: 0, learning: 0, new: 0 }; statuses.forEach(s => { if (s) c[s]++; });
+    const n = c.known + c.learning + c.new;
+    return Object.assign(c, { n, pct: n ? Math.round((100 * (c.known + c.learning)) / n) : 0, knownPct: n ? Math.round((100 * c.known) / n) : 0 });
+  }
+  /** A line worth mining: exactly one new word among at least two counted words. */
+  const oneNew = statuses => { const c = coverage(statuses); return c.new === 1 && c.n >= 2; };
+  return { coverage, oneNew };
+})();
+
+// ---- Conversation partner: the reply format asked of the model, and a tolerant reader for it ----
+const TUTOR = (() => {
+  const SCHEMA = { type: "object", additionalProperties: false, required: ["reply_ja", "reply_kana", "reply_en", "feedback", "hint_en", "new_words"],
+    properties: {
+      reply_ja: { type: "string" }, reply_kana: { type: "string" }, reply_en: { type: "string" }, hint_en: { type: "string" },
+      feedback: { type: "object", additionalProperties: false, required: ["ok", "corrected_ja", "explanation_en"], properties: { ok: { type: "boolean" }, corrected_ja: { type: "string" }, explanation_en: { type: "string" } } },
+      new_words: { type: "array", items: { type: "object", additionalProperties: false, required: ["w", "r", "e"], properties: { w: { type: "string" }, r: { type: "string" }, e: { type: "string" } } } }
+    } };
+  /** Text of the model's answer → reply object (null if it isn't usable). Accepts stray prose or code fences around the JSON. */
+  function parse(text) {
+    const s = String(text || ""), a = s.indexOf("{"), b = s.lastIndexOf("}"); if (a < 0 || b <= a) return null;
+    let o; try { o = JSON.parse(s.slice(a, b + 1)); } catch { return null; }
+    if (!o || typeof o.reply_ja !== "string" || !o.reply_ja.trim()) return null;
+    const f = o.feedback || {};
+    return { reply_ja: o.reply_ja.trim(), reply_kana: String(o.reply_kana || ""), reply_en: String(o.reply_en || ""), hint_en: String(o.hint_en || ""),
+      feedback: { ok: f.ok !== false, corrected_ja: String(f.corrected_ja || ""), explanation_en: String(f.explanation_en || "") },
+      new_words: (Array.isArray(o.new_words) ? o.new_words : []).filter(w => w && w.w && w.e).slice(0, 5).map(w => ({ w: String(w.w), r: String(w.r || w.w), e: String(w.e) })) };
+  }
+  /** System prompt: who the partner plays, and how to keep the Japanese at the learner's level. */
+  function system({ level, scenario, words, grammar }) {
+    return [
+      `You are a friendly Japanese conversation partner for a learner preparing for JLPT N${level}. Stay in the role below and keep the conversation going.`,
+      `Role and situation: ${scenario}`,
+      `Speak only natural Japanese in reply_ja: one or two short sentences, then usually a question that invites the learner to answer. ${level >= 5 ? "Use polite です/ます form, everyday N5 words and simple grammar." : level === 4 ? "Use polite form, N5–N4 words and grammar." : "Use natural speech at about the learner's level."}`,
+      words && words.length ? `Words the learner already knows (prefer these): ${words.join("、")}` : "",
+      grammar && grammar.length ? `Grammar the learner has studied: ${grammar.join("、")}` : "",
+      "reply_kana: reply_ja written fully in hiragana/katakana. reply_en: a natural English translation of reply_ja.",
+      "feedback: judge only the learner's last message. ok is true if it is understandable and grammatical for their level (ignore missing punctuation, small spacing issues and kana-vs-kanji choices). If not, corrected_ja is the most natural way to say what they meant and explanation_en explains the mistake in one or two plain sentences. If the learner wrote English or romaji, set ok false and give the Japanese in corrected_ja. On the very first turn (no learner message yet), ok is true and the other fields are empty.",
+      "hint_en: one short suggestion, in English, of what the learner could say next.",
+      "new_words: up to 3 words from reply_ja the learner probably doesn't know yet (dictionary form w, kana reading r, short English meaning e). Empty if none."
+    ].filter(Boolean).join("\n");
+  }
+  return { SCHEMA, parse, system };
+})();
+
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR };
