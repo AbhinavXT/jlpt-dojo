@@ -157,7 +157,10 @@ t("curriculum covers 31 weeks and links real files", () => {
   for (let w = 1; w <= 31; w++) ok(D.WEEKS[w] && D.WEEKS[w].length, "week " + w);
   const JP = path.join(__dirname, "..", "..");
   const files = new Set(); Object.values(D.WEEKS).forEach(ts => ts.forEach(x => x[1] && files.add(x[1])));
-  files.forEach(f => ok(fs.existsSync(path.join(JP, f)), "missing file " + f));
+  // copyrighted study files are local-only (listed in .gitignore, absent in CI): a link must point to a real file or to one of those
+  const localOnly = fs.readFileSync(path.join(JP, ".gitignore"), "utf8").split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#"));
+  const isLocalOnly = f => localOnly.some(l => f === l || (l.endsWith("/") && f.startsWith(l)));
+  files.forEach(f => ok(fs.existsSync(path.join(JP, f)) || isLocalOnly(f), "missing file " + f));
 });
 t("vocab CSV parses for all levels", () => {
   const csv = fs.readFileSync(path.join(__dirname, "..", "..", "jlpt_vocab.csv"), "utf8");
