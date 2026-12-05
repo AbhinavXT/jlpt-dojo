@@ -105,9 +105,30 @@ const IME = (() => {
 const SUBS = (() => {
   const secs = t => { const m = String(t).match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + Number("0." + m[4]) : NaN; };
   const clean = t => t.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-  /** .srt / .vtt / .ass text → [{s, e, t}] sorted by start time (seconds). */
+  const r3 = x => Math.round(x * 1000) / 1000;
+  /** .lrc (synced song lyrics): [mm:ss.xx]line, several stamps per line allowed, [offset:ms], <mm:ss.xx> word stamps ignored.
+      A line ends when the next one starts; an empty stamped line only marks an end. */
+  function lrc(txt) {
+    let off = 0; const out = [];
+    for (const l of txt.split("\n")) {
+      const om = l.match(/^\s*\[offset:\s*([+-]?\d+)\s*\]/i); if (om) { off = +om[1] / 1000; continue; }
+      const ts = []; let rest = l, m;
+      while ((m = rest.match(/^\s*\[(\d+):(\d+)(?:[.:](\d+))?\]/))) { ts.push(+m[1] * 60 + +m[2] + (m[3] ? Number("0." + m[3]) : 0)); rest = rest.slice(m[0].length); }
+      const t = clean(rest.replace(/<\d+:\d+(?:[.:]\d+)?>/g, ""));
+      ts.forEach(s => out.push({ s: r3(Math.max(0, s - off)), t }));
+    }
+    out.sort((a, b) => a.s - b.s);
+    return out.map((c, i) => ({ s: c.s, e: out[i + 1] ? out[i + 1].s : r3(c.s + 6), t: c.t })).filter(c => c.t);
+  }
+  /** Unsynced lyrics (plain text, one line per line) → [{s: null, e: null, t}]; blank lines and [Chorus]-style labels dropped. */
+  const plain = txt => String(txt).replace(/^\uFEFF/, "").replace(/\r/g, "").split("\n").map(clean).filter(l => l && !/^[\[(（【].*[\])）】]$/.test(l)).map(t => ({ s: null, e: null, t }));
+  /** Timed cues → .lrc text (an empty stamped line closes the last one). */
+  const st = x => { const cs = Math.round(x * 100); return `[${String(Math.floor(cs / 6000)).padStart(2, "0")}:${String(Math.floor(cs / 100) % 60).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}]`; };
+  const toLRC = cues => cues.map(c => st(c.s) + c.t).concat(cues.length ? [st(cues[cues.length - 1].e)] : []).join("\n") + "\n";
+  /** .srt / .vtt / .ass / .lrc text → [{s, e, t}] sorted by start time (seconds). */
   function parse(txt) {
     txt = String(txt).replace(/^\uFEFF/, "").replace(/\r/g, "");
+    if (!/^\[Events\]/m.test(txt) && /^\s*\[\d+:\d+/m.test(txt)) return lrc(txt);
     const cues = /^\[Events\]/m.test(txt)
       ? txt.split("\n").filter(l => l.startsWith("Dialogue:")).map(l => { const p = l.slice(9).split(","); return { s: secs(p[1]), e: secs(p[2]), t: clean(p.slice(9).join(",")) }; })
       : txt.split(/\n\s*\n/).map(b => { const ls = b.split("\n"), i = ls.findIndex(l => l.includes("-->")); if (i < 0) return null; const [a, z] = ls[i].split("-->"); return { s: secs(a), e: secs(z), t: clean(ls.slice(i + 1).join(" ")) }; });
@@ -202,7 +223,7 @@ const SUBS = (() => {
     return out;
   }
 
-  return { parse, align, segment, secs, group, bases };
+  return { parse, plain, toLRC, align, segment, secs, group, bases };
 })();
 
 // ---------------- conjugation ----------------
@@ -354,4 +375,37 @@ const STAGE = (() => {
   return { readable, SMALL };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS };
+// ---- Speaking check: compare what the speech recogniser heard with the target word or sentence ----
+const SAY = (() => {
+  const norm = s => IME.kata2hira(String(s || "")).replace(/[\s　、。，．,.!?！？「」『』…~〜ー・]/g, "");
+  /** 1 - edit distance / longer length (0..1) */
+  function similar(a, b) {
+    a = [...a]; b = [...b]; if (!a.length || !b.length) return 0;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+    return 1 - prev[b.length] / Math.max(a.length, b.length);
+  }
+  /** alts = recogniser guesses; r = reading, w = written form. Words (≤6 kana) must match exactly; sentences may be 75% similar. */
+  function match(alts, r, w) {
+    const targets = [r, w].filter(Boolean).map(norm), long = Math.max(...targets.map(t => [...t].length)) > 6;
+    let best = 0, heard = alts[0] || "";
+    for (const a of alts) for (const t of targets) { const x = similar(norm(a), t); if (x > best) { best = x; heard = a; } }
+    return { ok: best >= (long ? 0.75 : 0.99), score: Math.round(best * 100), heard };
+  }
+  return { norm, similar, match };
+})();
+
+// ---- Pitch accent: split a reading into morae and mark each high or low for accent number n (Tokyo dialect) ----
+const ACCENT = (() => {
+  const SMALL = /[ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ]/;
+  const morae = r => [...String(r)].reduce((a, c) => { if (SMALL.test(c) && a.length) a[a.length - 1] += c; else a.push(c); return a; }, []);
+  /** n = 0 heiban (low-high…, particle high), 1 atamadaka, 2..len-1 nakadaka, len odaka (particle low). Returns booleans for each mora + the particle. */
+  function pattern(n, len) {
+    const hi = i => (n === 0 ? i > 0 : n === 1 ? i === 0 : i > 0 && i < n);
+    return { morae: Array.from({ length: len }, (_, i) => hi(i)), particle: n === 0 };
+  }
+  const name = (n, len) => (n === 0 ? "heiban" : n === 1 ? "atamadaka" : n === len ? "odaka" : "nakadaka");
+  return { morae, pattern, name };
+})();
+
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT };
