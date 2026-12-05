@@ -269,6 +269,11 @@ const retrievNow = c => (c.lastDay && c.s ? FSRS.R(diffDays(c.lastDay, today()),
 
 // ---------- TTS ----------
 let JA_VOICE = null;
+// Android app: WebView has no speechSynthesis, so bridge to the phone's TTS (the app calls onvoiceschanged once its TTS is ready)
+if (!("speechSynthesis" in window) && window.AndroidTTS) {
+  window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+  window.speechSynthesis = { getVoices: () => (AndroidTTS.ready() ? [{ lang: "ja-JP", name: "Android" }] : []), speak: u => AndroidTTS.speak(u.text, u.rate || 1), cancel: () => AndroidTTS.stop() };
+}
 function initVoices() { if (!("speechSynthesis" in window)) return; const vs = speechSynthesis.getVoices(); JA_VOICE = vs.find(v => /^ja/i.test(v.lang)) || null; }
 if ("speechSynthesis" in window) { initVoices(); speechSynthesis.onvoiceschanged = () => { initVoices(); if (/^#(settings|drills|test)/.test(location.hash)) render(); }; }
 const canSpeak = () => !!(JA_VOICE && S.settings.tts);
@@ -1252,7 +1257,7 @@ VIEWS.settings = () => {
       <label class="btn ghost">Import file<input type="file" id="impFile" accept=".json,application/json" hidden></label></div>
     <textarea id="impText" placeholder="…or paste exported JSON here" rows="3"></textarea><button class="btn ghost" data-act="importText">Import pasted text</button>
     <p class="small muted">Last export: ${S.lastExport ? esc(S.lastExport.replace("T", " ").slice(0, 16)) : "never"}</p></section>
-  <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
+  <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). Watch dictionary (Android app): JMdict © Electronic Dictionary Research and Development Group (EDRDG licence, CC BY-SA 4.0), via scriptin/jmdict-simplified; word splitting by kuromoji.js (Apache-2.0) with the IPADIC dictionary (© NAIST, IPADIC licence). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
   <section class="card"><h2>Danger zone</h2><button class="btn danger" data-act="reset">Reset all progress</button></section>`;
   const f = $("#setForm"); f.retention.addEventListener("input", () => ($("#retv").textContent = Math.round(f.retention.value * 100) + "%"));
   f.addEventListener("submit", e => {
@@ -1265,6 +1270,7 @@ VIEWS.settings = () => {
 };
 const exportJSON = () => { S.lastExport = new Date().toISOString(); save(); return JSON.stringify(S); };
 ACTS.export = () => {
+  if (window.AndroidApp) { AndroidApp.saveFile(`n5-dojo-progress-${today()}.json`, exportJSON()); return render(); } // WebView ignores downloads
   const blob = new Blob([exportJSON()], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `n5-dojo-progress-${today()}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); render();
@@ -1287,59 +1293,161 @@ function doImport(txt) {
 ACTS.reset = () => { if (prompt('Type "reset" to delete all progress in this browser.') === "reset") { localStorage.removeItem(KEY); S = DEFAULTS(); save(); computeUnlocks(); go("#today"); } };
 
 // ---- Watch: learn from an episode (video + Japanese subtitles, optional English) ----
-const PARTICLES = { は: ["wa", "topic marker"], が: ["ga", "subject marker"], を: ["o", "object marker"], に: ["ni", "to / at / in"], で: ["de", "at / by means of"], へ: ["e", "toward"],
-  と: ["to", "and / with"], も: ["mo", "also"], の: ["no", "possessive ('s)"], や: ["ya", "and (among others)"], か: ["ka", "question marker"], ね: ["ne", "isn't it? (seeks agreement)"],
-  よ: ["yo", "I tell you (emphasis)"], な: ["na", "emphasis / don't"], から: ["kara", "from / because"], まで: ["made", "until"], より: ["yori", "than"], って: ["tte", "quote / topic (casual)"],
+const PARTICLES = { は: ["wa", "topic marker: as for …"], が: ["ga", "subject marker"], を: ["o", "object marker"], に: ["ni", "to / at / in (place, time, target)"], で: ["de", "at / in / by means of"], へ: ["e", "toward"],
+  と: ["to", "and / with / (quote) that"], も: ["mo", "also / too"], の: ["no", "'s (possessive) / explains (casual question)"], や: ["ya", "and (among others)"], か: ["ka", "question marker / or"], ね: ["ne", "isn't it? (asks for agreement)"],
+  よ: ["yo", "I tell you (new information, emphasis)"], な: ["na", "emphasis (casual) / don't …"], ぜ: ["ze", "emphasis (rough, masculine)"], ぞ: ["zo", "emphasis (strong, masculine)"], わ: ["wa", "soft emphasis"], さ: ["sa", "filler / emphasis (casual)"],
+  から: ["kara", "from / because"], まで: ["made", "until / up to"], より: ["yori", "than / from"], って: ["tte", "quote (\"…\" he said) / as for (casual)"], けど: ["kedo", "but / although"], のに: ["noni", "even though"], じゃ: ["ja", "casual では: じゃない = is not"],
   です: ["desu", "is / am (polite)"], でした: ["deshita", "was (polite)"], ます: ["masu", "polite verb ending"], ました: ["mashita", "polite past ending"], だ: ["da", "is (casual)"], だった: ["datta", "was (casual)"] };
 let SURFACE = null; // surface form → vocab item, easiest and most frequent first
 const wLook = s => {
   if (!SURFACE) { SURFACE = {}; ALL("vocab").forEach(id => { const i = ITEMS[id]; for (const f of [i.w, i.r]) { const k = f.replace(/[～〜]/g, ""); if (k && !SURFACE[k] && (f === i.w || [...k].length > 1)) SURFACE[k] = i; } }); }
   return PARTICLES[s] ? { p: s } : SURFACE[s];
 };
-const W = { url: "", name: "", jp: [], en: [], cur: -1 }; // kept for this session only; files are never copied or uploaded
-function wTok(x) {
-  if (!x.jp && !x.it) return `<span class="tok">${esc(x.t)}</span>`;
-  const r = x.it ? (x.it.p ? PARTICLES[x.it.p][0] : IME.toRomaji(x.it.r)) : /[一-龯々]/.test(x.t) ? "" : IME.toRomaji(x.t);
-  const known = x.it && x.it.id && S.cards[x.it.id] && S.cards[x.it.id].reps;
-  return `<span class="tok ${x.it ? "d" : ""} ${known ? "known" : ""}" ${x.it ? `data-wt="${esc(x.it.id || "p:" + x.it.p)}"` : ""}><small>${esc(r) || "&nbsp;"}</small><span class="jp">${esc(x.t)}</span></span>`;
+const wVocab = w => { if (/助/.test(w.pos)) return null; for (const f of [...w.bases, w.t]) { const it = wLook(f); if (it && it.id) return it; } return null; };
+const POS_CLS = { 名詞: "n", 代名詞: "n", 接頭詞: "n", 動詞: "v", 形容詞: "a", 連体詞: "a", 副詞: "d", 接続詞: "d", 助詞: "p", 助動詞: "p", 感動詞: "i", フィラー: "i" };
+const POS_EN = { 名詞: "noun", 動詞: "verb", 形容詞: "i-adjective", 連体詞: "pre-noun adjective", 副詞: "adverb", 接続詞: "conjunction", 助詞: "particle", 助動詞: "auxiliary (ending)", 感動詞: "interjection", フィラー: "filler", 接頭詞: "prefix" };
+
+// Full dictionary ships in the Android app's assets: kuromoji word splitter + trimmed JMdict (n5-dojo/dict_build.py).
+// Without it (plain browser file) Watch falls back to the JLPT word list.
+let NLP = null;
+const loadNLP = () => NLP || (NLP = new Promise(res => {
+  const s = document.createElement("script"); s.src = "kuromoji.js"; s.onerror = () => res(null);
+  s.onload = () => kuromoji.builder({ dicPath: "dict/" }).build((e, tok) => {
+    if (e) return res(null);
+    fetch("jmdict.json").then(r => r.json()).then(jm => {
+      const idx = new Map(); jm.words.forEach((w, i) => { for (const f of [...w[0], ...w[1]]) { const a = idx.get(f); if (!a) idx.set(f, [i]); else if (a[a.length - 1] !== i) a.push(i); } });
+      res({ tok, jm, idx });
+    }, () => res(null));
+  });
+  document.head.appendChild(s);
+}));
+
+const WKEY = "n5dojo.watch"; // last episode's subtitles, so reopening the app only needs the video again
+const W = Object.assign({ url: "", name: "", sub: "", jp: [], en: [], off: 0, cur: -1, held: -1, words: [], nlp: null }, (() => { try { return JSON.parse(localStorage.getItem(WKEY)) || {}; } catch { return {}; } })());
+const wSave = () => { try { localStorage.setItem(WKEY, JSON.stringify({ sub: W.sub, jp: W.jp, en: W.en, off: W.off })); } catch { /* quota: subtitles just won't be remembered */ } };
+const WDEF = { rom: true, furi: true, en: "show", auto: false, rate: 1 };
+const WO = () => { const w = (S.settings.watch = S.settings.watch || {}); for (const k in WDEF) if (!(k in w)) w[k] = WDEF[k]; return w; }; // same object every call
+
+function wWords(text) {
+  if (W.nlp) return SUBS.group(W.nlp.tok.tokenize(text));
+  return SUBS.segment(text, wLook).map(x => { // fallback: greedy match against the JLPT list
+    const p = x.it && x.it.p, r = x.it ? (p ? x.t : x.it.r.replace(/[～〜]/g, "")) : HAS_KANJI.test(x.t) ? "" : x.t;
+    return { t: x.t, r, rom: p ? PARTICLES[p][0] : r && IME.toRomaji(r), pos: p ? "助詞" : x.it ? "名詞" : x.jp ? "?" : "記号", bases: x.it && !p ? [x.it.w] : [], notes: [] };
+  });
+}
+/** Ruby over the kanji part only: 行こう/いこう → 行(い)こう, お腹/おなか → お腹(なか). */
+function furiHTML(t, r) {
+  if (!HAS_KANJI.test(t) || !r || r === t) return esc(t);
+  const T = [...t], R = [...r], same = (a, b) => !HAS_KANJI.test(a) && IME.kata2hira(a) === b; let a = 0, b = 0;
+  while (a < T.length - 1 && a < R.length - 1 && same(T[a], R[a])) a++;
+  while (b < T.length - a - 1 && b < R.length - a - 1 && same(T[T.length - 1 - b], R[R.length - 1 - b])) b++;
+  return `${esc(T.slice(0, a).join(""))}<ruby>${esc(T.slice(a, T.length - b).join(""))}<rt>${esc(R.slice(a, R.length - b).join(""))}</rt></ruby>${esc(T.slice(T.length - b).join(""))}`;
+}
+function wTok(w, li, wi) {
+  if (w.pos === "記号" || !IS_JP.test(w.t)) return `<span class="tok">${esc(w.t)}</span>`;
+  const v = wVocab(w), known = v && S.cards[v.id] && S.cards[v.id].reps;
+  return `<span class="tok w-${POS_CLS[w.pos] || "x"}${known ? " known" : ""}" data-w="${li}.${wi}"><small class="rom">${esc(w.rom) || "&nbsp;"}</small><span class="jw">${furiHTML(w.t, w.r)}</span></span>`;
 }
 function wLines() {
-  const en = SUBS.align(W.jp, W.en);
-  $("#wlines").innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><div class="toks">${SUBS.segment(c.t, wLook).map(wTok).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
-    || `<p class="muted small">Pick a Japanese subtitle file to see the lines.</p>`;
+  const en = SUBS.align(W.jp, W.en), box = $("#wlines"); W.cur = -1;
+  W.words = W.jp.map(c => wWords(c.t));
+  box.innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><div class="toks jp">${W.words[i].map((w, j) => wTok(w, i, j)).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
+    || `<div class="wempty"><b>How it works</b><ol><li>Get <b>Japanese</b> subtitles for your episode: an .srt or .ass file (search "&lt;anime&gt; japanese subtitles", e.g. Jimaku or Kitsunekko).</li><li>Pick the video and the subtitle file above. English subtitles are optional.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`;
 }
-function wWord(key) {
-  const box = $("#wword");
-  if (key.startsWith("p:")) { const p = key.slice(2); box.innerHTML = `<div class="note"><b class="jp lg">${esc(p)}</b> <span class="muted">${PARTICLES[p][0]}</span> · ${esc(PARTICLES[p][1])}</div>`; return; }
-  const it = ITEMS[key], c = S.cards[key];
-  box.innerHTML = `<div class="note"><b class="jp lg">${esc(it.w)}</b> <span class="jp">${it.w !== it.r ? esc(it.r) : ""}</span> <span class="muted">${esc(IME.toRomaji(it.r))}</span> ${sayBtn(it.r)} <span class="tag">N${it.lv}</span>
-    <div>${esc(it.e)}</div><div class="bar">${c ? `<span class="small muted">In your cards${c.reps ? "" : " (new)"}</span>` : `<button class="btn sm" data-act="wadd" data-id="${esc(key)}">+ Add to my cards</button>`}</div></div>`;
+function wOpts() {
+  const o = WO(), box = $("#wlines"); if (!box) return;
+  box.classList.toggle("no-rom", !o.rom); box.classList.toggle("no-furi", !o.furi); box.classList.toggle("en-blur", o.en === "blur"); box.classList.toggle("en-hide", o.en === "hide");
+  $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); });
+  $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
+  $('[data-wc="rate"]').textContent = o.rate + "×";
+  $("#woff").textContent = (W.off > 0 ? "+" : "") + W.off.toFixed(2) + "s";
+  const v = $("#wvid"); if (v) v.playbackRate = o.rate;
 }
-ACTS.wadd = d => { introduce(d.id); save(); wWord(d.id); };
+function wSheet(w) {
+  const sh = $("#wsheet"), v = wVocab(w), n = W.nlp, part = /助/.test(w.pos) && PARTICLES[w.t];
+  const ents = n && !part ? [...new Set(w.bases.flatMap(b => n.idx.get(b) || []))].slice(0, 3).map(i => n.jm.words[i]) : [];
+  const tag = c => (n.jm.tags[c] || c).replace(/ \(.*\)$/, "");
+  const head = ents[0] ? (ents[0][0][0] || ents[0][1][0]) : v ? v.w : w.bases[0];
+  sh.innerHTML = `<div class="spread"><div><div class="jp sh-w">${furiHTML(w.t, w.r)}</div><div class="muted">${esc(w.rom)}${POS_EN[w.pos] ? ` · ${POS_EN[w.pos]}` : ""}</div></div>
+    <div class="sh-act">${sayBtn(w.r || w.t)}<button class="btn ghost sm" data-act="wclose" aria-label="Close">✕</button></div></div>
+    ${head && head !== w.t ? `<div class="sh-base">Dictionary form <b class="jp">${esc(head)}</b>${ents[0] && ents[0][0].length ? ` <span class="jp muted">${esc(ents[0][1][0])}</span>` : ""}</div>` : ""}
+    ${w.notes.length ? `<div class="sh-h">Grammar in this word</div><ul class="sh-notes">${w.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${part ? `<div class="sh-h">Particle</div><p>${esc(part[1])}</p>` : ""}
+    ${ents.map((e, k) => `<div class="sh-ent">${k ? `<div class="sh-h jp">${esc(e[0][0] || e[1][0])} ${e[0].length ? esc(e[1][0]) : ""}</div>` : `<div class="sh-h">Meaning${e[2] ? ` <span class="tag">common word</span>` : ""}</div>`}
+      <ol>${e.slice(3).map((s, si, ss) => `<li>${s[0].length && (!si || s[0].join() !== ss[si - 1][0].join()) ? `<span class="sh-pos">${esc(s[0].map(tag).join(", "))}</span> ` : ""}${esc(s[2])}${s[1].length ? ` <span class="small muted">(${esc(s[1].map(tag).join(", "))})</span>` : ""}</li>`).join("")}</ol></div>`).join("")}
+    ${!ents.length && v ? `<div class="sh-h">Meaning</div><p>${esc(v.e)}</p>` : ""}
+    ${!ents.length && !v && !part ? `<p class="muted small">${n ? "Not in the dictionary. Often a name, a sound effect or slang." : "Not in the JLPT word list. The Android app has the full dictionary."}</p>` : ""}
+    ${v ? `<div class="bar">${S.cards[v.id] ? `<span class="tag">In your cards · N${v.lv}</span>` : `<button class="btn" data-act="wadd" data-id="${esc(v.id)}">+ Add to my cards</button><span class="small muted">JLPT N${v.lv} word</span>`}</div>` : ""}`;
+  sh.classList.add("open"); sh.scrollTop = 0; W.sel = w;
+}
+ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); };
+ACTS.wclose = () => $("#wsheet").classList.remove("open");
+
 VIEWS.watch = () => {
-  app().innerHTML = `<section class="card"><h2>Watch</h2>
-    <p class="muted small">Learn from an episode. Pick the video and its <b>Japanese</b> subtitle file (.srt, .vtt or .ass), plus an English subtitle file if you want translations. The files stay on this device. Tap a line to replay it; tap an underlined word to see its meaning.</p>
-    <div class="bar"><label class="btn ghost sm">Video<input type="file" id="wfv" accept="video/*,.mkv" hidden></label><label class="btn ghost sm">Japanese subs<input type="file" id="wfj" accept=".srt,.vtt,.ass,.ssa" hidden></label><label class="btn ghost sm">English subs<input type="file" id="wfe" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+  const o = WO();
+  app().innerHTML = `<section class="card wcard">
+    <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${W.url ? "✓ " : ""}Video<input type="file" id="wfv" accept="video/*,.mkv" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${W.jp.length ? "✓ " : ""}Japanese subs<input type="file" id="wfj" accept=".srt,.vtt,.ass,.ssa" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${W.en.length ? "✓ " : ""}English subs<input type="file" id="wfe" accept=".srt,.vtt,.ass,.ssa" hidden></label>
     <span class="small muted" id="wstat"></span></div>
-    <video id="wvid" class="wvid" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video><div id="wword" class="wpop"></div><div id="wlines" class="wlines"></div></section>`;
-  const v = $("#wvid"), stat = () => ($("#wstat").textContent = [W.name, W.jp.length && `${W.jp.length} lines`, W.en.length && "English ✓"].filter(Boolean).join(" · "));
+    <video id="wvid" class="wvid" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+    <div class="wctl"><button class="btn ghost sm" data-wc="prev" aria-label="Previous line">‹ Prev</button><button class="btn sm" data-wc="replay" aria-label="Replay line">↻ Replay</button><button class="btn ghost sm" data-wc="next" aria-label="Next line">Next ›</button>
+      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button></div>
+    <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button>
+      <details class="wmore"><summary class="pill sm">Speed &amp; sync</summary><span class="wsync">Speed <button class="pill sm" data-wc="rate">1×</button></span>
+      <span class="wsync">Subtitle timing <button class="pill sm" data-wc="early" aria-label="Show subtitles earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show subtitles later">+</button></span></details></div>
+    <div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
+  const v = $("#wvid"), box = $("#wlines");
+  const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the video again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
+  const fit = () => { box.style.height = Math.max(240, innerHeight - box.getBoundingClientRect().top - window.scrollY - 10) + "px"; };
   const readSubs = (inp, key) => inp.addEventListener("change", async () => {
     const f = inp.files[0]; if (!f) return; W[key] = SUBS.parse(await f.text());
-    if (!W[key].length) alert("No subtitle lines found in that file."); W.cur = -1; wLines(); stat();
+    if (!W[key].length) return alert("No subtitle lines found in that file. Use .srt, .vtt or .ass.");
+    if (key === "jp") { W.sub = f.name; W.off = 0; }
+    wSave(); VIEWS.watch();
   });
   readSubs($("#wfj"), "jp"); readSubs($("#wfe"), "en");
-  $("#wfv").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (W.url) URL.revokeObjectURL(W.url); W.url = URL.createObjectURL(f); W.name = f.name; v.src = W.url; v.hidden = false; stat(); });
-  v.addEventListener("error", () => { if (W.url) $("#wstat").textContent = "This browser can't play that video. Try .mp4 or .webm."; });
-  v.addEventListener("timeupdate", () => {
-    const t = v.currentTime; let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s <= t; k++) if (t < W.jp[k].e) i = k;
-    if (i === W.cur) return; W.cur = i; const box = $("#wlines"); $$(".wl.on", box).forEach(e => e.classList.toggle("on", false));
-    const el = i >= 0 && box.querySelector(`[data-i="${i}"]`); if (el) { el.classList.add("on"); box.scrollTop = el.offsetTop - 60; }
+  $("#wfv").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (W.url) URL.revokeObjectURL(W.url); W.url = URL.createObjectURL(f); W.name = f.name; VIEWS.watch(); });
+  v.addEventListener("error", () => { if (W.url) stat("This video format can't play here. Try .mp4 or .webm."); });
+  v.addEventListener("loadedmetadata", fit);
+
+  const cueAt = t => { let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) if (t < W.jp[k].e + W.off) i = k; return i; };
+  const lastStarted = t => { let i = 0; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) i = k; return i; };
+  const seek = i => { if (!W.jp[i] || !W.url) return; W.held = -1; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
+  const update = () => {
+    const t = v.currentTime, i = cueAt(t);
+    if (WO().auto && W.cur >= 0 && W.held !== W.cur && !v.paused && t >= W.jp[W.cur].e + W.off - 0.08) { v.pause(); W.held = W.cur; }
+    if (i === W.cur) return; W.cur = i;
+    $$(".wl.on", box).forEach(e => e.classList.remove("on"));
+    const el = i >= 0 && box.querySelector(`[data-i="${i}"]`);
+    if (el) { el.classList.add("on"); box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: "smooth" }); }
+  };
+  const tick = () => { if (!v.isConnected) return; update(); if (!v.paused) requestAnimationFrame(tick); };
+  v.addEventListener("play", tick); v.addEventListener("seeked", update);
+
+  $$(".wcard [data-wc]").forEach(b => b.addEventListener("click", () => {
+    const c = b.dataset.wc, t = v.currentTime, i = W.cur >= 0 ? W.cur : lastStarted(t);
+    if (c === "replay") seek(i);
+    if (c === "prev") seek(Math.max(0, i - 1));
+    if (c === "next") seek(Math.min(W.jp.length - 1, W.cur >= 0 || !W.jp.length || W.jp[i].s + W.off > t ? i + 1 : i));
+    if (c === "rate") { const R = [1, 0.85, 0.7, 0.5]; o.rate = R[(R.indexOf(o.rate) + 1) % R.length]; save(); }
+    if (c === "early" || c === "late") { W.off = Math.round((W.off + (c === "late" ? 0.25 : -0.25)) * 100) / 100; wSave(); W.cur = -2; update(); }
+    wOpts();
+  }));
+  $$(".wcard [data-wo]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
+    save(); wOpts();
+  }));
+  box.addEventListener("click", e => {
+    const tk = e.target.closest("[data-w]");
+    if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }
+    const en = e.target.closest(".en-blur .en"); if (en) { en.classList.toggle("rev"); return; }
+    const l = e.target.closest(".wl"); if (l) { ACTS.wclose(); seek(+l.dataset.i); }
   });
-  $("#wlines").addEventListener("click", e => {
-    const tk = e.target.closest("[data-wt]"); if (tk) { wWord(tk.dataset.wt); return; }
-    const l = e.target.closest(".wl"); if (l && W.url) { v.currentTime = W.jp[+l.dataset.i].s; v.play(); }
-  });
-  wLines(); stat();
+
+  wLines(); wOpts(); stat(); fit();
+  if (!W.nlp) {
+    stat("Loading dictionary…");
+    loadNLP().then(n => { if (!$("#wlines")) return; W.nlp = n; stat(); if (n) wLines(); wOpts(); });
+  }
 };
 
 // ---------- boot ----------

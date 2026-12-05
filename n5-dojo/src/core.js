@@ -129,7 +129,80 @@ const SUBS = (() => {
     }
     return out;
   }
-  return { parse, align, segment, secs };
+  // ---- kuromoji (IPADIC) tokens → words a learner recognises, with grammar notes ----
+  const kh = s => (s && s !== "*" ? IME.kata2hira(s) : "");
+  /** Does this token attach to the word before it (conjugation endings, ～さん…)? */
+  function attaches(head, x) {
+    if (head.pos === "名詞") return x.pos === "名詞" && x.pos_detail_1 === "接尾";
+    if (head.pos !== "動詞" && head.pos !== "形容詞") return false;
+    return x.pos === "助動詞" || ((x.pos === "動詞" || x.pos === "形容詞") && /非自立|接尾/.test(x.pos_detail_1))
+      || (x.pos === "助詞" && x.pos_detail_1 === "接続助詞" && /^(て|で|ば|ちゃ|じゃ)$/.test(x.surface_form));
+  }
+  const NOTE = {
+    てる: "～てる = ～ている (casual): an action going on now, or a state that continues",
+    いる: "～ている: an action going on now, or a state that continues",
+    ちゃう: "～ちゃう = ～てしまう (casual): did it completely, or regrettably",
+    じゃう: "～じゃう = ～でしまう (casual): did it completely, or regrettably",
+    しまう: "～てしまう: did it completely, or regrettably",
+    くださる: "～てください: please do …",
+    ます: "～ます: polite form",
+    たい: "～たい: want to …",
+    う: "～う / ～よう (volitional): let's …, I'll …",
+    よう: "～よう (volitional): let's …, I'll …",
+    れる: "～れる: passive (is done) or potential (can do)",
+    られる: "～られる: passive (is done) or potential (can do)",
+    せる: "～せる: causative (make / let someone do)",
+    させる: "～させる: causative (make / let someone do)",
+    ぬ: "～ん / ～ぬ: negative (not)",
+    ば: "～ば: conditional (if …)",
+    です: "～です: polite",
+    おく: "～ておく: do in advance / leave it done",
+    みる: "～てみる: try doing",
+    くる: "～てくる: start to … / go and come back",
+    いく: "～ていく: continue … from now on",
+    さん: "～さん: Mr. / Ms. (polite, after a name)", ちゃん: "～ちゃん: affectionate name ending (kids, close friends)", くん: "～くん: name ending for boys / juniors",
+    様: "～様 (さま): very polite Mr. / Ms.", さま: "～さま: very polite Mr. / Ms.", たち: "～たち: plural (… and others)", 達: "～達 (たち): plural (… and others)"
+  };
+  function noteFor(x, next) {
+    const b = x.basic_form, s = x.surface_form;
+    if (b === "た") return /^たら$|^だら$/.test(s) ? "～たら: if / when …" : "～た: past tense";
+    if (b === "だ" && /^だら$/.test(s)) return "～たら: if / when …";
+    if (b === "ない" && x.pos === "助動詞") return s === "なけれ" ? "～なければ: if not … (～なければならない = must)" : "～ない: negative (not)";
+    if (b === "て" || b === "で") return next && /非自立/.test(next.pos_detail_1) ? null : "～て form: and then … / joins actions"; // the helper verb after it gets the note
+    return NOTE[b] || null;
+  }
+  // godan te/ta stems: 書く→書い, 泳ぐ→泳い, 買う/待つ/取る→っ, 読む/飛ぶ/死ぬ→ん, 話す→し; ichidan drops る
+  const TE = { く: "い", ぐ: "い", う: "っ", つ: "っ", る: "っ", む: "ん", ぶ: "ん", ぬ: "ん", す: "し" };
+  /** Dictionary forms to look up for a word, best first. Fixes IPADIC's ambiguous kana (すいてる → すく, not すう). */
+  function bases(w) {
+    const h = w.toks[0], b = h.basic_form, s = h.surface_form, nx = w.toks[1];
+    if (h.pos !== "動詞" || !nx || !/^[てでただちじ]/.test(nx.surface_form)) return [b];
+    const IRR = { する: "し", 来る: "来", くる: "き", 行く: "行っ", いく: "いっ" };
+    const stems = [b.slice(0, -1) + TE[b.slice(-1)], b.slice(0, -1), IRR[b] || ""];
+    if (stems.includes(s)) return [b];
+    const st = s.slice(0, -1), end = s.slice(-1), voiced = /^[でだじ]/.test(nx.surface_form);
+    const alt = end === "い" ? [voiced ? "ぐ" : "く"] : end === "っ" ? ["う", "つ", "る", "く"] : end === "ん" ? ["む", "ぶ", "ぬ"] : end === "し" ? ["す"] : [];
+    return [...alt.map(e => st + e), b];
+  }
+  /** kuromoji tokens → [{t, r, pos, toks, notes}] (r = hiragana reading). */
+  function group(toks) {
+    const out = [];
+    for (const x of toks) {
+      const w = out[out.length - 1];
+      if (w && attaches(w.toks[0], x)) w.toks.push(x); else out.push({ toks: [x] });
+    }
+    for (const w of out) {
+      const h = w.toks[0];
+      w.t = w.toks.map(x => x.surface_form).join(""); w.r = w.toks.map(x => kh(x.reading) || x.surface_form).join(""); w.pos = h.pos;
+      w.rom = h.pos === "助詞" && { は: "wa", へ: "e", を: "o" }[w.t] || IME.toRomaji(w.r);
+      w.notes = [...new Set(w.toks.slice(1).map((x, i) => noteFor(x, w.toks[i + 2])).filter(Boolean))];
+      if (h.pos === "形容詞" && w.toks.length === 1 && /く$/.test(h.surface_form) && /い$/.test(h.basic_form)) w.notes.push(`～く: adverb form (${h.basic_form} → ${h.surface_form})`);
+      w.bases = bases(w);
+    }
+    return out;
+  }
+
+  return { parse, align, segment, secs, group, bases };
 })();
 
 // ---------------- conjugation ----------------

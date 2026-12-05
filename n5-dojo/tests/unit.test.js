@@ -46,6 +46,26 @@ t("SUBS aligns English by overlap and segments greedily", () => {
   eq(SUBS.segment("いいえ、いちごはABC猫", s => d[s]), [{ t: "いいえ", it: 1 }, { t: "、", jp: false }, { t: "いちご", it: 2 }, { t: "は", it: 3 }, { t: "ABC", jp: false }, { t: "猫", jp: true }]);
 });
 
+t("SUBS.group joins kuromoji tokens into words with grammar notes", () => {
+  // real kuromoji 0.1.2 (IPADIC) output: [surface, pos, pos_detail_1, basic_form, reading]
+  const FX = {"お腹すいてる":[["お腹","名詞","一般","お腹","オナカ"],["すい","動詞","自立","すう","スイ"],["てる","動詞","非自立","てる","テル"]],"何してんの？":[["何","名詞","代名詞","何","ナニ"],["し","動詞","自立","する","シ"],["てん","動詞","非自立","てる","テン"],["の","助詞","終助詞","の","ノ"],["？","記号","一般","？","？"]],"買ってきた":[["買っ","動詞","自立","買う","カッ"],["て","助詞","接続助詞","て","テ"],["き","動詞","非自立","くる","キ"],["た","助動詞","*","た","タ"]],"行かなければならない":[["行か","動詞","自立","行く","イカ"],["なけれ","助動詞","*","ない","ナケレ"],["ば","助詞","接続助詞","ば","バ"],["なら","動詞","非自立","なる","ナラ"],["ない","助動詞","*","ない","ナイ"]],"これは田中さんの本じゃないよ":[["これ","名詞","代名詞","これ","コレ"],["は","助詞","係助詞","は","ハ"],["田中","名詞","固有名詞","田中","タナカ"],["さん","名詞","接尾","さん","サン"],["の","助詞","連体化","の","ノ"],["本","名詞","一般","本","ホン"],["じゃ","助詞","副助詞","じゃ","ジャ"],["ない","助動詞","*","ない","ナイ"],["よ","助詞","終助詞","よ","ヨ"]]};
+  const g = s => SUBS.group(FX[s].map(([surface_form, pos, pos_detail_1, basic_form, reading]) => ({ surface_form, pos, pos_detail_1, basic_form, reading })));
+  const hungry = g("お腹すいてる");
+  eq(hungry.map(w => w.t), ["お腹", "すいてる"]);
+  eq(hungry[1].bases, ["すく", "すう"], "すいて can only come from すく");
+  ok(/ている/.test(hungry[1].notes[0]), "ている note");
+  eq(hungry[1].rom, "suiteru");
+  eq(g("何してんの？")[1].bases, ["する"]);
+  const came = g("買ってきた")[0];
+  eq([came.t, came.bases[0]], ["買ってきた", "買う"]);
+  ok(!came.notes.some(n => /て form/.test(n)) && came.notes.some(n => /てくる/.test(n)) && came.notes.some(n => /past/.test(n)), came.notes.join(" | "));
+  const must = g("行かなければならない");
+  eq(must.length, 1); ok(must[0].notes[0].includes("must"), "must note");
+  const book = g("これは田中さんの本じゃないよ");
+  eq(book.map(w => w.t), ["これ", "は", "田中さん", "の", "本", "じゃ", "ない", "よ"]);
+  eq(book[1].rom, "wa"); ok(/Mr/.test(book[2].notes[0]), "さん note");
+});
+
 // ---- conjugation ----
 const V = (v, c, f, exp) => eq(CONJ.verb(v, c, f)[0], exp, `${v} ${f}`);
 t("godan te/ta forms", () => {
