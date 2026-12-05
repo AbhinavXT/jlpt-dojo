@@ -14,11 +14,11 @@ A self-contained, offline Japanese course: study materials, a 31-week N5 plan, l
 | `n5-dojo/tests/` | `unit.test.js` (engine + data integrity), `e2e.js` (Playwright walkthrough) |
 | `jlpt_vocab.csv` | JLPT vocabulary N5–N1 (8,130 rows) |
 | `grammar_guide.pdf` | Tae Kim's Guide to Japanese Grammar (main grammar text) |
-| `Beginning Japanese for Professionals_ Book 1.pdf` | Optional textbook, used for dialogs |
-| `kanjibookjlptn5.pdf` | The first 103 kanji (N5) |
-| `Learn Hiragana_ Tofugu's Ultimate Guide.pdf`, `Hiragana-and-Katakana-booklet.pdf`, `printable-hiragana-chart.pdf`, `Practice_sheet_Hiragana.pdf` | Kana learning and practice |
-| `jap/` | Kana starter pack: flash cards, writing sheets, self-quiz, 600 names in katakana |
-| `N5V/G/R/L.pdf`, `N5Q1–4.mp3`, `N5Sample.mp3`, `N5answer.pdf`, `N5-mondai.pdf` | Official JLPT N5 sample test and audio |
+| `Beginning Japanese for Professionals_ Book 1.pdf` | Optional textbook, used for dialogs (local only, see below) |
+| `kanjibookjlptn5.pdf` | The first 103 kanji (N5) (local only, see below) |
+| `Learn Hiragana_ Tofugu's Ultimate Guide.pdf`, `Hiragana-and-Katakana-booklet.pdf`, `printable-hiragana-chart.pdf`, `Practice_sheet_Hiragana.pdf` | Kana learning and practice (local only, see below) |
+| `jap/` | Kana starter pack: flash cards, writing sheets, self-quiz, 600 names in katakana (local only, see below) |
+| `N5V/G/R/L.pdf`, `N5Q1–4.mp3`, `N5Sample.mp3`, `N5answer.pdf`, `N5-mondai.pdf` | Official JLPT N5 sample test and audio (local only, see below) |
 | `The Complete Japanese Learning Roadmap…md` | Background research on methods and resources |
 
 The app links to these files by relative path, so **keep the folder layout as it is**.
@@ -57,4 +57,5 @@ Both merge, so the newer review of each card wins, and your own cards come along
 - App code and the content written for it (grammar notes, reading passages, drills, plans): personal project.
 - Example and reading sentences: Tatoeba.org contributors, CC BY 2.0 FR.
 - `n5-dojo/src/data/strokes.json`: from KanjiVG © Ulrich Apel, CC BY-SA 3.0. `kanji_levels.json`: from KANJIDIC (EDRDG licence, CC BY-SA 4.0) via davidluzgouveia/kanji-data. See `n5-dojo/src/data/ATTRIBUTION.md`.
-- Tae Kim's guide is CC BY-NC-SA. The **PDFs and MP3s from other publishers** (Tofugu, the JLPT sample tests by the Japan Foundation / JEES, the kanji book, the kana booklet and starter pack) are copyrighted by their owners and are included **for personal study only**. Keep this repository **private**, or remove those files before making it public.
+- Tae Kim's guide is CC BY-NC-SA, so it's included.
+- **Local-only files:** the PDFs and MP3s from other publishers (Tofugu, the JLPT sample tests by the Japan Foundation / JEES, the kanji book, the kana booklet, chart, practice sheet and `jap/` starter pack, and *Beginning Japanese for Professionals*) are copyrighted by their owners, so they are **not in this public repository** (they're listed in `.gitignore`). Get them from their publishers (the JLPT samples are free at jlpt.jp) and put them in this folder with the names in the table above; the app links to them by those names. Without them, those links simply won't open.

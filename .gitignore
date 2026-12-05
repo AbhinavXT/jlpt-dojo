@@ -11,3 +11,23 @@ shots/
 .cache/
 sh[0-9]*/
 dist/
+
+# Copyrighted study materials from other publishers: keep locally, never commit (the repo is public)
+Beginning Japanese for Professionals_ Book 1.pdf
+Hiragana-and-Katakana-booklet.pdf
+Learn Hiragana_ Tofugu's Ultimate Guide.pdf
+N5-mondai.pdf
+N5G.pdf
+N5L.pdf
+N5Q1.mp3
+N5Q2.mp3
+N5Q3.mp3
+N5Q4.mp3
+N5R.pdf
+N5Sample.mp3
+N5V.pdf
+N5answer.pdf
+Practice_sheet_Hiragana.pdf
+kanjibookjlptn5.pdf
+printable-hiragana-chart.pdf
+jap/
