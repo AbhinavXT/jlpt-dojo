@@ -2395,7 +2395,7 @@ if (!("speechSynthesis" in window) && window.AndroidTTS) {
   window.speechSynthesis = { getVoices: () => (AndroidTTS.ready() ? [{ lang: "ja-JP", name: "Android" }] : []), speak: u => AndroidTTS.speak(u.text, u.rate || 1), cancel: () => AndroidTTS.stop() };
 }
 function initVoices() { if (!("speechSynthesis" in window)) return; const vs = speechSynthesis.getVoices(); JA_VOICE = vs.find(v => /^ja/i.test(v.lang)) || null; }
-if ("speechSynthesis" in window) { initVoices(); speechSynthesis.onvoiceschanged = () => { initVoices(); if (/^#(settings|drills|test)/.test(location.hash)) render(); }; }
+if ("speechSynthesis" in window) { initVoices(); speechSynthesis.onvoiceschanged = () => { initVoices(); if (!/^#(session|watch)/.test(location.hash)) render(); }; } // the voice can arrive after the first render (Android TTS); don't redraw mid-review or mid-video
 const canSpeak = () => !!(JA_VOICE && S.settings.tts);
 function speak(t, rate) {
   if (!canSpeak()) return;
