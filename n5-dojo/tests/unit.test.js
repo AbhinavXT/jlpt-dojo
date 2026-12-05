@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE, SUBS } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -39,6 +39,15 @@ t("SUBS parses srt, vtt and ass", () => {
   const ass = "[Script Info]\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\an8}いいえ、いちご\\Nは\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,うん";
   eq(SUBS.parse(ass), [{ s: 1.5, e: 3, t: "うん" }, { s: 5, e: 6, t: "いいえ、いちご は" }]);
   eq(SUBS.parse("nothing here"), []);
+});
+t("SUBS parses .lrc lyrics, plain lyrics, and writes .lrc", () => {
+  const L = "[ti:Song]\n[offset:+500]\n[00:10.50]夜に<00:11.00>駆ける\n[00:15.00][01:00.00]サビ\n[00:20.25]\n[00:30.00]最後";
+  eq(SUBS.parse(L), [{ s: 10, e: 14.5, t: "夜に駆ける" }, { s: 14.5, e: 19.75, t: "サビ" }, { s: 29.5, e: 59.5, t: "最後" }, { s: 59.5, e: 65.5, t: "サビ" }]);
+  eq(SUBS.parse("[01:02:30]うん"), [{ s: 62.3, e: 68.3, t: "うん" }]);
+  eq(SUBS.plain("\uFEFF[Chorus]\r\n君の名は\r\n\r\n  空  \n（間奏）"), [{ s: null, e: null, t: "君の名は" }, { s: null, e: null, t: "空" }]);
+  const cues = [{ s: 1.5, e: 4, t: "あ" }, { s: 61.25, e: 65.004, t: "い" }];
+  eq(SUBS.toLRC(cues), "[00:01.50]あ\n[01:01.25]い\n[01:05.00]\n");
+  eq(SUBS.parse(SUBS.toLRC(cues)), [{ s: 1.5, e: 61.25, t: "あ" }, { s: 61.25, e: 65, t: "い" }]);
 });
 t("SUBS aligns English by overlap and segments greedily", () => {
   eq(SUBS.align([{ s: 1, e: 3 }, { s: 10, e: 11 }], [{ s: 0, e: 1.5, t: "A" }, { s: 1.5, e: 4, t: "B" }]), ["B", ""]);
@@ -204,6 +213,35 @@ t("phrases and starter sentences", () => {
   eq(new Set(D.PHRASES.map(p => p[1])).size, D.PHRASES.length, "unique meanings (quiz options)");
   const sen = JSON.parse(fs.readFileSync(path.join(SRC, "data", "sentences.json"), "utf8")); ok(sen.s && sen.s.length >= 2000, "starter pool");
   ok(sen.s.filter(x => !/\[/.test(x[0])).length > 300, "kana-only starter sentences exist");
+});
+
+// ---- speaking check ----
+t("SAY.match: words exact, sentences fuzzy, kana/katakana/punctuation ignored", () => {
+  ok(SAY.match(["たべる"], "たべる", "食べる").ok, "kana match");
+  ok(SAY.match(["食べる"], "たべる", "食べる").ok, "kanji form match");
+  ok(SAY.match(["コーヒー"], "こーひー", "コーヒー").ok, "katakana vs hiragana");
+  ok(!SAY.match(["たべた"], "たべる", "食べる").ok, "wrong form must fail for a word");
+  ok(!SAY.match(["おばさん"], "おばあさん", "").ok, "long vowel matters");
+  ok(SAY.match(["明日、学校へ行きます。"], "あしたがっこうにいきます", "明日学校に行きます").ok, "a sentence with one particle different passes");
+  ok(!SAY.match(["今日は雨です"], "あしたがっこうにいきます", "明日学校に行きます").ok, "a different sentence fails");
+  eq(SAY.match(["x", "たべる"], "たべる", "").heard, "たべる", "reports the best guess");
+  eq(SAY.similar("", "あ"), 0);
+});
+// ---- pitch accent ----
+t("ACCENT morae and patterns", () => {
+  eq(ACCENT.morae("きょうしつ"), ["きょ", "う", "し", "つ"]);
+  eq(ACCENT.morae("シャツ"), ["シャ", "ツ"]);
+  eq(ACCENT.pattern(0, 3), { morae: [false, true, true], particle: true }, "heiban");
+  eq(ACCENT.pattern(1, 3), { morae: [true, false, false], particle: false }, "atamadaka");
+  eq(ACCENT.pattern(2, 3), { morae: [false, true, false], particle: false }, "nakadaka");
+  eq(ACCENT.pattern(3, 3), { morae: [false, true, true], particle: false }, "odaka");
+  eq([0, 1, 2, 3].map(n => ACCENT.name(n, 3)), ["heiban", "atamadaka", "nakadaka", "odaka"]);
+});
+t("pitch.json covers most vocab with valid accents", () => {
+  const P = JSON.parse(fs.readFileSync(path.join(SRC, "data", "pitch.json"), "utf8")), keys = Object.keys(P);
+  ok(keys.length > 5000, "coverage " + keys.length);
+  keys.forEach(k => { ok(/^\d+(,\d+)*$/.test(P[k]), "accent " + k); const [w, r] = k.split("|"); ok(w && r, "key " + k); ok(+P[k].split(",")[0] <= ACCENT.morae(r.replace(/[～〜]/g, "")).length, "accent beyond word length " + k); });
+  eq(P["箸|はし"], "1"); eq(P["橋|はし"], "2"); eq(P["雨|あめ"], "1"); eq(P["飴|あめ"], "0");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

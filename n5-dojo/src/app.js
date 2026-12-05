@@ -100,17 +100,17 @@ const vMain = it => { // show kana if the word uses kanji beyond its own level (
   return [...it.w].filter(c => HAS_KANJI.test(c)).every(c => kanjiKnownUpTo(c, it.lv)) ? it.w : it.r;
 };
 const vKanjiTestable = it => HAS_KANJI.test(it.w) && it.w !== it.r && [...it.w].filter(c => HAS_KANJI.test(c)).every(c => kanjiKnownUpTo(c, it.lv));
-const TYPE_LABEL = { kana: "Kana", vocab: "Vocab", kanji: "Kanji", grammar: "Grammar", write: "Writing" };
+const TYPE_LABEL = { kana: "Kana", vocab: "Vocab", kanji: "Kanji", grammar: "Grammar", write: "Writing", custom: "Mine" };
 const BATCH = { vocab: 8, kanji: 3, grammar: 2 };
 const TYPES = ["kana", "vocab", "kanji", "grammar"];
 
 // ---------- state ----------
 const KEY = "n5dojo.v1";
-const DEFAULTS = () => ({ v: 2, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: false, retention: 0.9, theme: "auto", writing: true, furi: false },
-  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], lastExport: null, created: today() });
+const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", writing: true, furi: false, fx: true, cap: 0 },
+  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, weak: {}, lastExport: null, created: today() });
 let S;
 function migrate(s) {
-  const d = DEFAULTS();
+  const d = DEFAULTS(), from = s.v || 1;
   s = Object.assign(d, s, { settings: Object.assign(d.settings, s.settings || {}) });
   for (const c of Object.values(s.cards)) {
     if (c.s === undefined) { // v1 SM-2 card → FSRS state
@@ -118,7 +118,8 @@ function migrate(s) {
       c.lastDay = c.last ? ymd(new Date(c.last)) : c.added || today(); delete c.ef;
     }
   }
-  s.v = 2; return s;
+  if (from < 3) s.settings.production = true; // v3: both directions by default (English first on some mature words)
+  s.v = 3; return s;
 }
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return migrate(JSON.parse(raw)); }
@@ -137,6 +138,9 @@ function backfillWriting() { // writing cards for kana/kanji learned before writ
   if (n) save();
 }
 backfillWriting();
+// Your own cards (typed in, or lines saved from Watch) live in S.custom and join ITEMS like built-in ones
+const addCustom = c => { ITEMS[c.id] = Object.assign({ lv: 0 }, c, { type: "custom" }); };
+Object.values(S.custom).forEach(addCustom);
 const applyTheme = () => { const t = S.settings.theme; if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); };
 applyTheme();
 
@@ -216,12 +220,45 @@ function grade(id, g) {
   Object.assign(c, nc, { due: addDays(today(), nc.ivl), last: Date.now(), lastDay: today() });
   const Lg = logDay(); Lg.r++; if (g > 1) Lg.ok++;
   Lg.sec += Math.min(60, (Date.now() - lastAct) / 1000); lastAct = Date.now();
+  if (ITEMS[id]) weakLog("type:" + ITEMS[id].type, g > 1);
   save();
 }
-function drillLog(name, ok) {
+// tag = a specific skill inside a drill ("conj:te", "kana:ね", "num:counter"); feeds the weak-spot finder
+function drillLog(name, ok, tag) {
   const d = (S.drills[name] = S.drills[name] || { n: 0, ok: 0 }); d.n++; if (ok) d.ok++;
   const Lg = logDay(); Lg.sec += Math.min(60, (Date.now() - lastAct) / 1000); lastAct = Date.now(); Lg.dr = (Lg.dr || 0) + 1;
-  save();
+  (Lg.dd = Lg.dd || {})[name] = (Lg.dd[name] || 0) + 1;
+  if (tag) weakLog(tag, ok);
+  fx(ok ? "ok" : "bad"); save();
+}
+// recent results per skill: last 20 answers as a bit string, so old mistakes fade out
+function weakLog(tag, ok) { const w = (S.weak = S.weak || {}); w[tag] = ((w[tag] || "") + (ok ? "1" : "0")).slice(-20); }
+const WEAK_NAME = {
+  "conj:": f => `Conjugation: ${(CONJ.VFORMS[f] || CONJ.AFORMS[f] || [f])[0]}`, "kana:": ch => `Reading ${ch} (${KANA_R[ch] || ""})`, "num:": k => `Numbers: ${{ num: "plain numbers", yen: "prices", time: "clock times", date: "dates", week: "days of the week", counter: "counters" }[k] || k}`,
+  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)"
+};
+const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => `#drills/listen/${m}`, "type:": () => "#stats", "say:": () => "#drills/say" };
+function weakSpots(max = 3) {
+  const out = [];
+  for (const [tag, bits] of Object.entries(S.weak || {})) {
+    if (bits.length < 5) continue; const acc = pct([...bits].filter(b => b === "1").length, bits.length); if (acc >= 75) continue;
+    const pre = Object.keys(WEAK_NAME).find(p => tag.startsWith(p)); if (!pre) continue; const arg = tag.slice(pre.length);
+    out.push({ tag, acc, n: bits.length, name: WEAK_NAME[pre](arg), link: WEAK_LINK[pre](arg) });
+  }
+  return out.sort((a, b) => a.acc - b.acc).slice(0, max);
+}
+// light feedback: a short buzz on phones and a soft tone (Settings → Sound and vibration)
+let ACX = null;
+function fx(kind) {
+  if (S.settings.fx === false) return;
+  try { if (navigator.vibrate) navigator.vibrate(kind === "bad" ? [40, 60, 40] : kind === "done" ? [30, 40, 30, 40, 60] : 15); } catch { /* not allowed until the first tap */ }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ACX = ACX || new AC();
+    const notes = kind === "ok" ? [880] : kind === "bad" ? [220] : [660, 880, 1100];
+    notes.forEach((f, i) => { const o = ACX.createOscillator(), g = ACX.createGain(), t = ACX.currentTime + i * 0.09;
+      o.frequency.value = f; o.type = "sine"; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(ACX.destination); o.start(t); o.stop(t + 0.13); });
+  } catch { /* audio blocked: silent */ }
 }
 const ivlLabel = d => (d === 0 ? "again" : d < 30 ? `${d}d` : d < 365 ? `${Math.round(d / 30)}mo` : `${(d / 365).toFixed(1)}y`);
 const active = Lg => Lg && (Lg.r || Lg.dr);
@@ -322,7 +359,7 @@ const app = () => $("#app");
 const VIEWS = {}, ACTS = {};
 function render() {
   const [name, arg, arg2] = (location.hash.slice(1) || "today").split("/");
-  $$("nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === `#${name}`));
+  $$("nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === `#${name}` || (a.classList.contains("more") && MORE_VIEWS.includes(name))));
   const due = dueIds().length;
   $("#dueBadge").textContent = due ? due : "";
   $("#lvBadge").textContent = `N${L()}`;
@@ -338,6 +375,13 @@ document.addEventListener("click", e => {
   const sv = e.target.closest("svg.strk"); if (sv && !sv.closest(".wpad")) animateStrokes(sv);
 });
 document.addEventListener("change", e => { const t = e.target; if (t.matches("[data-task]")) { S.tasks[t.dataset.task] = t.checked; save(); } });
+// Phones show 4 main tabs + More in a bottom bar; More lists the rest.
+const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine"];
+VIEWS.more = () => {
+  const tiles = [["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
+    ["#test", "試", "Test", "Quick tests, full mocks, the official sample"], ["#plan", "道", "Plan", "Your week-by-week plan and N5→N1 roadmap"], ["#stats", "計", "Stats", "Progress, weak spots, weekly summary"], ["#settings", "⚙", "Settings", "Audio, reminders, sync, backup"]];
+  app().innerHTML = `<section class="card"><h2>More</h2><div class="mgrid">${tiles.map(([h, i, t, d]) => `<a class="mtile" href="${h}"><i class="jp">${i}</i><b>${t}</b><span>${d}</span></a>`).join("")}</div></section>`;
+};
 ACTS.play = d => animateStrokes($(`svg.strk[data-ch="${CSS.escape(d.ch)}"]`));
 ACTS.pad = d => openPad(d.ch);
 
@@ -345,9 +389,28 @@ ACTS.pad = d => openPad(d.ch);
 const DRILL_OF_DAY_BEGIN = [["listen/sounds", "Listening: kana sounds"], ["kread", "Read kana words"], ["write/kana", "Write kana from memory"], ["listen/words", "Listening: words"],
   ["kana", "Kana look-alikes"], ["phrases", "Survival phrases"], ["kread/speed", "60-second kana sprint"], ["listen/pairs", "Listening: similar sounds"]];
 const DRILL_OF_DAY = [["write", "Writing"], ["sent", "Sentence reading"], ["conj", "Conjugation"], ["write/words", "Write words"], ["num", "Numbers & time"], ["sent/listen", "Listening sentences"], ["dict", "Dictation"], ["order", "Sentence order"], ["read", "Reading passages"], ["kana", "Kana look-alikes"]];
+const dayName = s => parseD(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+// Drill of the day: a weak spot first (if there is one), otherwise rotate through the list for this stage
+function drillOfDay() {
+  const ws = weakSpots(1)[0];
+  if (ws && /^#drills\//.test(ws.link)) return [ws.link.slice(8), `${ws.name} (weak spot, ${ws.acc}%)`];
+  const ddl = beginner() ? DRILL_OF_DAY_BEGIN : DRILL_OF_DAY; return ddl[(effDay() + L()) % ddl.length];
+}
+// The single next thing to do today, in the order of the daily routine
+function nextStep(due, Lg) {
+  if (due) return { t: `Review ${due} card${due > 1 ? "s" : ""}`, d: `About ${Math.max(1, Math.round(due / 6))} min. Reviews first: they keep what you already know.`, act: "review" };
+  const t = TYPES.find(x => fresh(x).length);
+  if (t) { const n = fresh(t).length; return { t: `Learn new ${t === "kana" ? "kana" : TYPE_LABEL[t].toLowerCase()}`, d: `${n} ${n === 1 ? "item is" : "items are"} scheduled for today. You'll study them, then get a short quiz.`, act: "learn", type: t }; }
+  const dd = drillOfDay();
+  if (!((Lg.dd || {})[dd[0].split("/")[0]])) return { t: `Practice: ${dd[1]}`, d: "5–10 minutes of the drill of the day.", href: `#drills/${dd[0]}` };
+  const nl = nextLesson(); if (nl && !Lg.gl) return { t: `Read: ${nl.t}`, d: "Next Guide lesson, about 10 minutes.", href: `#guide/${nl.id}` };
+  return null;
+}
 VIEWS.today = () => {
   const w = weekNo(), tw = totalWeeks(), ph = phaseOf(w), dl = daysToExam(), due = dueIds().length, lv = L();
   const Lg = S.log[today()] || { r: 0, ok: 0, n: 0, sec: 0 };
+  const kanaLeft = lv === 5 && ahead("kana").length > 0, hideAhead = kanaLeft && !S.settings.showAhead;
+  let hidden = 0;
   const newRows = TYPES.filter(t => curIds(t).length).map(t => {
     const f = fresh(t).length, a = ahead(t).length;
     if (t === "kana" && a) {
@@ -357,14 +420,19 @@ VIEWS.today = () => {
         ${f ? `<button class="btn" data-act="learn" data-type="kana">Learn</button>` : `<button class="btn ghost" data-act="learn" data-type="kana" data-ahead="1">Learn ahead</button>`}</div>`;
     }
     if (!a) return `<div class="row"><span class="tag t-${t}">${TYPE_LABEL[t]}</span><span class="muted">All N${lv} learned</span></div>`;
+    if (!f && hideAhead) { hidden++; return ""; } // during the kana weeks, don't distract with words/kanji/grammar
     return `<div class="row"><span class="tag t-${t}">${TYPE_LABEL[t]}</span>
       <span>${f ? `<b>${f}</b> new ready` : `<span class="muted">Nothing scheduled today</span>`}</span><span class="sp"></span>
       ${f ? `<button class="btn" data-act="learn" data-type="${t}">Learn</button>` : `<button class="btn ghost" data-act="learn" data-type="${t}" data-ahead="1">Learn ahead</button>`}</div>`;
-  }).join("");
+  }).join("") + (hidden ? `<div class="row small muted"><span>Words, kanji and grammar start after the kana, on ${dayName(addDays(S.settings.start, PACING.vocab.from))}. <a href="#" data-act="showAhead">Learn ahead anyway</a></span></div>` : "");
   const gapN = TYPES.reduce((s, t) => s + gaps(t).length, 0);
   const behind = TYPES.reduce((s, t) => s + fresh(t).length, 0);
-  const exportOld = !S.lastExport || diffDays(S.lastExport.slice(0, 10), today()) >= 7;
-  const ddl = beginner() ? DRILL_OF_DAY_BEGIN : DRILL_OF_DAY, dd = ddl[(effDay() + lv) % ddl.length];
+  const exportOld = (!S.lastExport || diffDays(S.lastExport.slice(0, 10), today()) >= 7) && !syncCfg().auto;
+  const dd = drillOfDay(), ns = nextStep(due, Lg), nCards = Object.keys(S.cards).length;
+  const missed = (() => { let d = addDays(today(), -1), n = 0; while (n < 30 && !active(S.log[d]) && d >= (S.created || today())) { n++; d = addDays(d, -1); } return n; })();
+  const nsBtn = ns ? (ns.act ? `<button class="btn big wide" data-act="${ns.act}" ${ns.type ? `data-type="${ns.type}"` : ""}>${esc(ns.t)} →</button>` : `<a class="btn big wide" href="${ns.href}">${esc(ns.t)} →</a>`) : "";
+  const tasks = weekTasks(Math.max(1, w)), tasksDone = tasks.filter((t, i) => S.tasks[`n${lv}w${Math.max(1, w)}-${i}`] || (lv === 5 && S.tasks[`w${Math.max(1, w)}-${i}`])).length;
+  const ws = weakSpots(2);
   app().innerHTML = `
   <section class="hero">
     <div class="kicker">${w === 0 ? `N${lv} plan starts ${fmtDate(S.settings.start)}. You can start now` : `JLPT N${lv} · Week ${w} of ${tw} · Phase ${ph.id}: ${ph.name}`}</div>
@@ -372,21 +440,34 @@ VIEWS.today = () => {
     <p class="muted">${esc(ph.goal)}</p>
     <div class="stats3"><div><b>${streak()}</b><span>day streak</span></div><div><b>${Lg.r}</b><span>reviews today</span></div><div><b>${Math.round(Lg.sec / 60)}</b><span>min today</span></div></div>
     ${dailyChecklist(due, Lg)}
+    <div class="next">${ns ? `${nsBtn}<div class="small muted">${esc(ns.d)}</div>` : `<div class="alldone"><b>All done for today ✓</b><span class="small muted">Come back tomorrow. Extra time? Try <a href="#drills">a drill</a>, <a href="#watch">Watch</a> or learn ahead below.</span></div>`}
+      ${due > 60 ? `<div class="small light">Short on time? <button class="btn ghost sm" data-act="light">Light day: ${LIGHT_N} cards</button> <span class="muted">the ${LIGHT_N} you're most likely to forget; the rest wait</span></div>` : ""}</div>
   </section>
   ${dl < 0 ? `<div class="note">Exam done? Open <a href="#plan">Plan → Roadmap</a> to start the next level. Your earlier cards keep coming back in reviews.</div>` : ""}
-  ${behind > 25 ? `<div class="note warn"><b>${behind} scheduled items not started yet.</b> Catch up with one extra Learn batch a day after reviews.</div>` : ""}
-  ${exportOld && Object.keys(S.cards).length ? `<div class="note">Back up your progress: <a href="#settings">Settings → Export</a> (last: ${S.lastExport ? fmtDate(S.lastExport.slice(0, 10)) : "never"}).</div>` : ""}
+  ${missed >= 2 && due > 30 && !Lg.r ? `<div class="note">Welcome back! You were away ${missed} days, so reviews piled up. That's normal: start with a <a href="#" data-act="light">light day</a> and catch up over the next few days.</div>` : ""}
+  ${behind > 25 ? (!nCards && dayIdx() > 0
+    ? `<div class="note">Welcome! Your plan started ${fmtDate(S.settings.start)}, so ${behind} items are already waiting. <button class="btn ghost sm" data-act="restartPlan">Start the plan from today</button> <span class="small muted">or keep the dates and learn one extra batch a day.</span></div>`
+    : `<div class="note">You're <b>${behind} items</b> behind the plan. No problem: after reviews, do one extra Learn batch a day and you'll catch up.</div>`) : ""}
+  ${exportOld && nCards ? `<div class="note">Back up your progress: <a href="#settings">Settings → Export or Sync</a> (last: ${S.lastExport ? fmtDate(S.lastExport.slice(0, 10)) : "never"}).</div>` : ""}
   ${startHere()}
-  <section class="card"><h2>1 · Reviews <span class="muted small">~10–15 min</span></h2>
-    ${due ? `<p><b>${due}</b> cards due${due > 150 ? " (do them in 2–3 sittings)" : ""}.</p><button class="btn big" data-act="review">Start reviews</button>` : `<p class="muted">No reviews due. Nice.</p>`}</section>
-  <section class="card"><h2>2 · New N${lv} material <span class="muted small">~10 min</span></h2>${newRows}
-    ${gapN ? `<div class="row gap"><span class="tag">Foundation</span><span><b>${gapN}</b> items from easier levels not learned yet</span><span class="sp"></span><a class="btn ghost" href="#gaps">Fill gaps</a></div>` : ""}</section>
-  <section class="card"><h2>3 · Practice <span class="muted small">~5–10 min</span></h2>
-    <div class="row"><span>Drill of the day: <b>${dd[1]}</b></span><span class="sp"></span><a class="btn" href="#drills/${dd[0]}">Start</a></div>
+  ${weeklySummaryHTML(true)}
+  <section class="card plan"><h2>Today's plan</h2>
+    <h3>1 · Reviews <span class="muted small">~10–15 min</span></h3>
+    ${due ? `<div class="row"><span><b>${due}</b> cards due${due > 150 ? " (do them in 2–3 sittings)" : ""}</span><span class="sp"></span><button class="btn" data-act="review">Start reviews</button></div>` : `<div class="row"><span class="muted">${nCards ? "No reviews due. Nice." : "Reviews start after you learn your first items."}</span></div>`}
+    <h3>2 · New N${lv} material <span class="muted small">~10 min</span></h3>${newRows}
+    ${gapN ? `<div class="row gap"><span class="tag">Foundation</span><span><b>${gapN}</b> items from easier levels not learned yet</span><span class="sp"></span><a class="btn ghost" href="#gaps">Fill gaps</a></div>` : ""}
+    <h3>3 · Practice <span class="muted small">~5–10 min</span></h3>
+    <div class="row"><span>Drill of the day: <b>${esc(dd[1])}</b>${(Lg.dd || {})[dd[0].split("/")[0]] ? ' <span class="tag okt">✓ done</span>' : ""}</span><span class="sp"></span><a class="btn" href="#drills/${dd[0]}">Start</a></div>
+    ${ws.filter(x => x.link.slice(8) !== dd[0]).map(x => `<div class="row"><span>Weak spot: <b>${esc(x.name)}</b> <span class="small badtxt">${x.acc}%</span></span><span class="sp"></span><a class="btn ghost" href="${x.link}">Practise</a></div>`).join("")}
     <div class="row"><span>Handwriting: <b>write 5 characters from memory</b></span><span class="sp"></span><a class="btn ghost" href="#drills/write">Write</a></div>
     ${nextLesson() ? `<div class="row"><span>Next lesson: <b>${esc(nextLesson().t)}</b></span><span class="sp"></span><a class="btn ghost" href="#guide/${nextLesson().id}">Read</a></div>` : ""}
-    <div class="small muted">More in <a href="#drills">Drills</a> (writing, sentences, conjugation, numbers, dictation…) and the <a href="#guide">Guide</a>.</div></section>
-  <section class="card"><h2>4 · This week's tasks</h2>${weekTasksHTML(Math.max(1, w))}</section>`;
+    <div class="small muted">More in <a href="#drills">Drills</a> and the <a href="#guide">Guide</a>.</div></section>
+  <details class="card fold"><summary><h2>This week's tasks</h2><span class="sp"></span><span class="small muted">${tasksDone}/${tasks.length} done</span></summary>${weekTasksHTML(Math.max(1, w))}</details>`;
+};
+ACTS.showAhead = () => { S.settings.showAhead = true; save(); render(); };
+ACTS.restartPlan = () => {
+  if (!confirm(`Start the N${L()} plan from today (${fmtDate(today())})?\nThe exam date stays ${fmtDate(S.settings.exam)}.`)) return;
+  S.settings.start = today(); save(); computeUnlocks(); render();
 };
 function dailyChecklist(due, Lg) {
   const items = [["Reviews", due === 0 && (Lg.r > 0 || !Object.keys(S.cards).length)], ["Something new", (Lg.n || 0) > 0], ["Practice drill", (Lg.dr || 0) > 0]];
@@ -416,14 +497,18 @@ VIEWS.gaps = () => {
 function weekTasksHTML(w) {
   const tasks = weekTasks(w), lv = L();
   const from = (w - 1) * 7, to = w * 7 - 1;
-  const inWeek = t => curIds(t).filter(id => UNLOCK[id] >= from && UNLOCK[id] <= to);
-  const k = inWeek("kanji"), g = inWeek("grammar"), v = inWeek("vocab"), ka = inWeek("kana");
-  const auto = [];
-  if (ka.length) auto.push(`Kana: ${[...new Set(ka.map(id => ITEMS[id].gname + (ITEMS[id].script === "h" ? " (hiragana)" : " (katakana)")))].join(", ")}`);
-  if (v.length) auto.push(`Vocab: ${v.length} new words`);
-  if (k.length) auto.push(`Kanji: <span class="jp">${k.map(id => ITEMS[id].k).join(" ")}</span>`);
-  if (g.length) auto.push(`Grammar: ${g.map(id => `<span class="jp">${esc(ITEMS[id].p)}</span>`).join(" · ")}`);
-  return `${auto.length ? `<ul class="auto">${auto.map(a => `<li>${a}</li>`).join("")}</ul>` : ""}
+  // New material day by day (Mon: あ row… · Tue: …), today highlighted
+  const days = [];
+  for (let d = from; d <= to; d++) {
+    const at = t => curIds(t).filter(id => UNLOCK[id] === d), ka = at("kana"), v = at("vocab"), k = at("kanji"), g = at("grammar"), parts = [];
+    if (ka.length) parts.push(`${[...new Set(ka.map(id => ITEMS[id].gname))].join(", ")} <span class="muted">(${ITEMS[ka[0]].script === "h" ? "hiragana" : "katakana"})</span>`);
+    if (v.length) parts.push(`${v.length} words`);
+    if (k.length) parts.push(`kanji <span class="jp">${k.map(id => ITEMS[id].k).join(" ")}</span>`);
+    if (g.length) parts.push(`grammar <span class="jp">${g.map(id => esc(ITEMS[id].p)).join(" · ")}</span>`);
+    const date = addDays(S.settings.start, d);
+    if (parts.length) days.push(`<li class="${date === today() ? "today" : date < today() ? "past" : ""}"><b>${dayName(date)}</b><span>${parts.join(" · ")}</span></li>`);
+  }
+  return `${days.length ? `<ul class="days">${days.join("")}</ul>` : ""}
   <ul class="tasks">${tasks.map((t, i) => { const id = `n${lv}w${w}-${i}`;
     const on = S.tasks[id] || (lv === 5 && S.tasks[`w${w}-${i}`]);
     return `<li><label><input type="checkbox" data-task="${id}" ${on ? "checked" : ""}> <span>${esc(t[0])}</span></label>${t[1] ? ` <a class="file" href="${href(t[1])}" target="_blank" rel="noopener">open</a>` : ""}</li>`; }).join("")}</ul>`;
@@ -449,7 +534,7 @@ VIEWS.lesson = () => {
       ${KANA_NOTES[it0.grp] ? `<div class="note">${esc(KANA_NOTES[it0.grp])}</div>` : ""}`;
   } else if (t === "vocab") {
     body = LESSON.map(id => { const i = ITEMS[id]; const m = vMain(i);
-      return `<div class="lrow"><div class="jp lg">${esc(m)} ${sayBtn(i.r)} <span class="tag">N${i.lv}</span></div><div class="jp">${m !== i.r ? esc(i.r) : ""}${m !== i.w ? ` <span class="muted">(${esc(i.w)})</span>` : ""}</div><div>${esc(i.e)}</div>${kanjiBreak(i.w)}${exampleHTML(i)}</div>`; }).join("");
+      return `<div class="lrow"><div class="jp lg">${esc(m)} ${sayBtn(i.r)} <span class="tag">N${i.lv}</span></div><div class="jp">${m !== i.r ? esc(i.r) : ""}${m !== i.w ? ` <span class="muted">(${esc(i.w)})</span>` : ""}</div>${pitchHTML(i)}<div>${esc(i.e)}</div>${wordInfo(i)}${kanjiBreak(i.w)}${exampleHTML(i)}</div>`; }).join("");
   } else if (t === "kanji") {
     body = LESSON.map(id => kanjiCard(ITEMS[id], true)).join("") + (ITEMS[LESSON[0]].lv === 5 ? `<p class="muted">Also study these in the <a href="${href(F.kb)}" target="_blank">kanji book</a>.</p>` : "");
   } else body = LESSON.map(id => grammarCard(ITEMS[id], true)).join("");
@@ -468,12 +553,76 @@ function kanjiBreak(w) {
   const ks = [...new Set([...w].filter(c => KANJI_BY_CHAR[c]))];
   return ks.length ? `<div class="small muted">${ks.map(c => `<a href="#kanji/${encodeURIComponent(c)}" class="jp">${c}</a> = ${esc(KANJI_BY_CHAR[c].m)}`).join(" · ")}</div>` : "";
 }
+// ---- word details: pitch accent, verb/adjective group and key forms ----
+/** Pitch accent (Kanjium data): high/low per mora, a drop mark after the accented mora, then the particle that follows. */
+function pitchHTML(it) {
+  const a = typeof PITCH !== "undefined" && PITCH[`${it.w}|${it.r}`]; if (!a) return "";
+  const n = +a.split(",")[0], m = ACCENT.morae(it.r.replace(/[～〜]/g, "")), len = m.length; if (!len || n > len) return "";
+  const p = ACCENT.pattern(n, len), hi = i => (i < len ? p.morae[i] : p.particle);
+  const desc = { heiban: "flat, no drop", atamadaka: "high first, then drops", nakadaka: `drops after mora ${n}`, odaka: "drops on the next particle" }, nm = ACCENT.name(n, len);
+  const cell = (x, i) => `<span class="${i === len ? "pt " : ""}${hi(i) ? "hi" : "lo"}${hi(i) && !hi(i + 1) && i < len ? " dn" : ""}${i && hi(i) !== hi(i - 1) ? " ch" : ""}">${esc(x)}</span>`;
+  return `<div class="pitch" title="Pitch accent [${n}] · ${nm}: ${desc[nm]}"><span class="jp">${[...m, "が"].map(cell).join("")}</span> <span class="small muted">pitch [${n}] ${nm}${a.includes(",") ? " (also " + a.split(",").slice(1).join(", ") + ")" : ""}</span></div>`;
+}
+// reading → [verb/adj, group]; a reading listed in two groups (着る/切る きる, 帰る/変える かえる) is marked "?" so it gets no wrong label
+const WCLASS = {}; [5, 4].forEach(l => [["v", VERBS[l]], ["a", ADJS[l]]].forEach(([k, m]) => Object.entries(m || {}).forEach(([c, str]) => str.split(/\s+/).filter(Boolean).forEach(v => { const o = WCLASS[v]; WCLASS[v] = !o || (o[0] === k && o[1] === c) ? [k, c] : [o[0], "?"]; }))));
+/** Word group and a few key forms, e.g. る-verb · ます たべます · て たべて · ない たべない */
+function wordInfo(it) {
+  let wc = WCLASS[it.r], forms = [];
+  if (wc && (wc[0] === "v") !== /^to /i.test(it.e)) wc = null; // homophone noun (蛙 かえる) or a verb listed as something else
+  if (wc && wc[1] === "?") wc = null;
+  if (wc && wc[0] === "v") forms = [["ます", "masu"], ["て", "te"], ["ない", "nai"], ["た", "ta"]].map(([l, f]) => [l, CONJ.verb(it.r, wc[1], f)]);
+  else if (wc) forms = [["not", "neg"], ["past", "past"], ["て", "te"]].map(([l, f]) => [l, CONJ.adj(it.r, wc[1], f)]);
+  const label = wc ? CLS_NAME[wc[1]] : /^to /i.test(it.e) ? "verb" : "";
+  if (!label) return "";
+  return `<div class="winfo small"><span class="tag">${esc(label)}</span>${forms.filter(f => f[1]).map(([l, a]) => ` <span class="muted">${l}</span> <span class="jp">${esc(a[0])}</span>`).join(" ·")}</div>`;
+}
+const KW_CACHE = {};
+/** Up to 3 more everyday words with this kanji (easiest level first), besides the main example */
+function kanjiWords(i, ex) {
+  if (!KW_CACHE[i.k]) KW_CACHE[i.k] = LEVELS.flatMap(l => ORDER.vocab[l]).map(id => ITEMS[id]).filter(v => v.w.includes(i.k) && v.w !== i.k && v.w.length <= 4).slice(0, 6);
+  return KW_CACHE[i.k].filter(v => !ex || v.w !== ex.w).slice(0, 3);
+}
+const customRuby = it => `<span class="jp">${(it.fu || []).map(([t, r]) => furiHTML(t, r)).join("")}</span>`;
+
+// ---- speaking: the browser's speech recognition (Chrome, Edge, Safari); elsewhere record yourself and compare ----
+const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const micBtn = (r, w) => (SPEECH ? `<button class="mic" data-act="mic" data-r="${esc(r)}" data-w="${esc(w || r)}" title="Say it" aria-label="Say it: check my pronunciation">🎙</button><span class="micres small"></span>` : "");
+let REC = null;
+function listenOnce(onDone) {
+  if (!SPEECH) return onDone(null, "no-api");
+  try { if (REC) REC.abort(); } catch { /* ignore */ }
+  const rec = (REC = new SPEECH()); rec.lang = "ja-JP"; rec.maxAlternatives = 5; rec.interimResults = false; let got = false;
+  rec.onresult = e => { got = true; onDone([...e.results[0]].map(x => x.transcript)); };
+  rec.onerror = e => { got = true; onDone(null, e.error); };
+  rec.onend = () => { if (!got) onDone(null, "no-speech"); REC = null; };
+  rec.start();
+}
+const MIC_ERR = { "not-allowed": "Microphone blocked: allow it in the browser's site settings.", "no-speech": "Didn't hear anything. Tap and speak right away.", network: "Speech recognition needs internet in this browser.", "audio-capture": "No microphone found." };
+ACTS.mic = (d, el) => {
+  const out = el.nextElementSibling && el.nextElementSibling.classList.contains("micres") ? el.nextElementSibling : null;
+  el.classList.add("on"); if (out) out.textContent = "Listening…";
+  listenOnce((alts, err) => {
+    el.classList.remove("on");
+    if (!alts) { if (out) out.textContent = MIC_ERR[err] || `Couldn't listen (${err}).`; return; }
+    const m = SAY.match(alts, d.r, d.w); weakLog("say:", m.ok); save(); fx(m.ok ? "ok" : "bad");
+    if (out) out.innerHTML = m.ok ? `<span class="oktxt">✓ Sounds right</span>` : `<span class="badtxt">Heard: <span class="jp">${esc(m.heard)}</span></span> <span class="muted">(${m.score}% match)</span>`;
+  });
+};
+/** Record the microphone for ms milliseconds; resolves to an object URL of the clip. */
+async function recordClip(ms) {
+  if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error("Recording isn't supported in this browser.");
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), rec = new MediaRecorder(stream), parts = [];
+  rec.ondataavailable = e => parts.push(e.data);
+  const done = new Promise(res => (rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); res(URL.createObjectURL(new Blob(parts, { type: rec.mimeType }))); }));
+  rec.start(); setTimeout(() => rec.state !== "inactive" && rec.stop(), ms); return done;
+}
 function kanjiCard(i, strokes) {
   const ex = kanjiExample(i);
   return `<div class="lrow kanji">${strokes && STROKES[i.k] ? strokeBox(i.k) : `<div class="jp xxl">${i.k}</div>`}<div><div><span class="jp lg">${i.k}</span> <b>${esc(i.m)}</b> <span class="tag">N${i.lv}</span></div>
    <div class="small"><span class="muted">on</span> <span class="jp">${esc(i.on)}</span> · <span class="muted">kun</span> <span class="jp">${esc(i.kun)}</span>${i.strokes ? ` · <span class="muted">${i.strokes} strokes</span>` : ""}</div>
    ${PARTS[i.k] ? `<div class="small"><span class="muted">parts</span> <span class="jp">${PARTS[i.k].map(esc).join(" + ")}</span></div>` : ""}
-   ${ex ? `<div class="jp">${esc(ex.w)} 【${esc(ex.r)}】 ${sayBtn(ex.r)} <span class="muted">${esc(ex.e)}</span></div>` : ""}</div></div>`;
+   ${ex ? `<div class="jp">${esc(ex.w)} 【${esc(ex.r)}】 ${sayBtn(ex.r)} <span class="muted">${esc(ex.e)}</span></div>` : ""}
+   ${strokes ? kanjiWords(i, ex).map(v => `<div class="small"><span class="jp">${esc(v.w)}【${esc(v.r)}】</span> <span class="muted">${esc(v.e.split(";")[0])}</span></div>`).join("") : ""}</div></div>`;
 }
 function grammarCard(i, full) {
   return `<div class="lrow"><div class="gp"><span class="muted small">N${i.lv} #${i.n_}</span> <b class="jp">${esc(i.p)}</b>: ${esc(i.m)}</div>
@@ -484,26 +633,33 @@ function grammarCard(i, full) {
 
 // ---- Review session ----
 let SES = null;
-ACTS.review = () => startSession(dueIds(), "review");
+// Optional daily cap (Settings): the most overdue cards come first, the rest wait for tomorrow
+const reviewsLeftToday = () => { const cap = +S.settings.cap || 0; return cap ? Math.max(0, cap - ((S.log[today()] || {}).r || 0)) : Infinity; };
+ACTS.review = () => { const ids = dueIds(), left = reviewsLeftToday(); if (left === 0 && ids.length && !confirm(`You've reached today's review limit (${S.settings.cap}). Keep going anyway?`)) return; startSession(ids, "review", left === 0 ? 200 : Math.min(200, left)); };
+// Light day: only the cards you're most likely to forget right now
+const LIGHT_N = 20;
+ACTS.light = () => { const ids = dueIds().map(id => [id, retrievNow(S.cards[id]) ?? 0]).sort((a, b) => a[1] - b[1]).slice(0, LIGHT_N).map(x => x[0]); startSession(ids, "review"); };
 ACTS.reviewIds = d => startSession(d.ids.split(",").filter(id => S.cards[id]), "review");
-function startSession(ids, mode) {
+function startSession(ids, mode, max = 200) {
   if (!ids.length) return go("#today");
-  const sorted = ids.slice().sort((a, b) => (S.cards[a].due < S.cards[b].due ? -1 : 1)).slice(0, 200); // most overdue first
+  const sorted = ids.slice().sort((a, b) => (S.cards[a].due < S.cards[b].due ? -1 : 1)).slice(0, max); // most overdue first
   SES = { q: mode === "learn" ? sorted : shuffle(sorted), total: sorted.length, done: 0, ok: 0, miss: new Set(), mode, state: "front", rev: false };
   lastAct = Date.now(); go("#session");
 }
 VIEWS.session = () => {
   if (!SES) return go("#today");
   if (!SES.q.length) {
-    const misses = [...SES.miss];
-    app().innerHTML = `<section class="card center"><h2>Session done</h2><p><b>${SES.done}</b> answers · <b>${pct(SES.ok, SES.done)}%</b> correct first time</p>
+    const misses = [...SES.miss], acc = pct(SES.ok, SES.done), left = dueIds().length, Lg = S.log[today()] || {};
+    const msg = acc >= 90 ? "Excellent recall!" : acc >= 75 ? "Solid session." : acc >= 50 ? "Good work. The misses will come back soon so they stick." : "Tough one. That's how memory gets stronger: the misses come back in a few minutes and again tomorrow.";
+    const ns = nextStep(left, Lg);
+    app().innerHTML = `<section class="card center done-card"><div class="burst" aria-hidden="true">${acc >= 75 ? "🎉" : "💪"}</div><h2>Session done</h2><p class="big-en">${msg}</p><p><b>${SES.done}</b> answers · <b>${acc}%</b> correct first time · streak <b>${streak()}</b> day${streak() === 1 ? "" : "s"}</p>
       ${misses.length ? `<p class="muted">Missed: <span class="jp">${misses.slice(0, 30).map(id => esc(itemShort(ITEMS[id]))).join(" · ")}</span></p>` : ""}
-      <div class="bar center"><a class="btn big" href="#today">Back to Today</a></div></section>`;
-    SES = null; return;
+      <div class="bar center">${ns ? (ns.act ? `<button class="btn big" data-act="${ns.act}" ${ns.type ? `data-type="${ns.type}"` : ""}>Next: ${esc(ns.t)}</button>` : `<a class="btn big" href="${ns.href}">Next: ${esc(ns.t)}</a>`) : ""}<a class="btn ${ns ? "ghost" : "big"}" href="#today">Back to Today</a></div></section>`;
+    fx("done"); SES = null; autoSync(); return;
   }
   const id = SES.q[0], it = ITEMS[id], c = S.cards[id];
   const prog = `<div class="prog"><div style="width:${pct(SES.total - SES.q.length, SES.total)}%"></div></div>
-    <div class="small muted spread"><span>${SES.q.length} left</span><span><span class="tag">N${it.lv}</span> <span class="tag t-${it.type}">${TYPE_LABEL[it.type]}</span></span></div>`;
+    <div class="small muted spread"><span>${SES.q.length} left</span><span>${it.lv ? `<span class="tag">N${it.lv}</span> ` : ""}<span class="tag t-${it.type}">${TYPE_LABEL[it.type]}</span></span></div>`;
   let front = "", back = "", ctrl = "";
   if (it.type === "kana") {
     front = `<div class="jp huge">${it.ch}</div>`;
@@ -511,8 +667,12 @@ VIEWS.session = () => {
     else back = `<div class="ans ${SES.lastOk ? "ok" : "bad"}">${it.r}${it.ans.length > 1 ? ` <span class="muted small">(also ${it.ans.slice(1).join(", ")})</span>` : ""}</div><div class="small muted">${esc(mnemo(it.ch))}</div>${strokeBox(it.ch)}`;
   } else if (it.type === "vocab") {
     if (SES.state === "front") SES.rev = S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
-    front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say the Japanese word</div>` : `<div class="jp huge2">${esc(vMain(it))}</div>`;
-    if (SES.state === "back") back = `<div class="jp lg">${esc(it.w)}${it.w !== it.r ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r)}</div><div class="big-en">${esc(it.e)}</div>${kanjiBreak(it.w)}${exampleHTML(it)}`;
+    front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say the Japanese word${SPEECH ? `, or tap the mic` : ""}</div>${SES.state === "front" ? micBtn(it.r, it.w) : ""}` : `<div class="jp huge2">${esc(vMain(it))}</div>`;
+    if (SES.state === "back") back = `<div class="jp lg">${esc(it.w)}${it.w !== it.r ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r)}</div>${pitchHTML(it)}<div class="big-en">${esc(it.e)}</div>${wordInfo(it)}${kanjiBreak(it.w)}${exampleHTML(it)}`;
+  } else if (it.type === "custom") {
+    if (SES.state === "front") SES.rev = !it.fu && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
+    front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
+    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
   } else if (it.type === "kanji") {
     front = `<div class="jp huge">${it.k}</div><div class="muted small">Meaning + one reading?</div>`;
     if (SES.state === "back") back = kanjiCard(it, true);
@@ -530,9 +690,11 @@ VIEWS.session = () => {
   if (SES.state === "front" && !auto) ctrl = `<button class="btn big wide" data-act="flip">Show answer <span class="k">Space</span></button>`;
   if (SES.state === "back") ctrl += auto ? `<button class="btn big wide" data-act="next">Next <span class="k">Enter</span></button>`
     : `<div class="grades">${[[1, "Again"], [2, "Hard"], [3, "Good"], [4, "Easy"]].map(([g, l]) => `<button class="g g${g}" data-act="grade" data-g="${g}"><span>${l}</span><small>${ivlLabel(previewIvl(c, g))}</small></button>`).join("")}</div>`;
-  app().innerHTML = `<section class="card session">${prog}<div class="front">${front}</div>${back ? `<div class="back">${back}</div>` : ""}<div class="ctrl">${ctrl}</div>
+  const touch = matchMedia("(pointer:coarse)").matches && !auto && it.type !== "write";
+  app().innerHTML = `<section class="card session">${prog}<div class="front">${front}</div>${back ? `<div class="back">${back}</div>` : ""}<div class="ctrl">${ctrl}${touch ? `<div class="small muted center swipehint">${SES.state === "front" ? "Tap the card to flip" : "Swipe → Good · ← Again"}</div>` : ""}</div>
     <div class="bar"><a class="small muted" href="#today" data-act="endSession">End session</a></div></section>`;
   const kin = $("#kin"); if (kin) { kin.focus(); kin.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); kanaCheck(kin.value); } }); }
+  if (it.type !== "write") swipeCard($(".session"), auto);
   if (it.type === "write" && SES.state === "front") SES.writer = new Writer($("#wpad"), it.ch, { guide: c.reps === 0, onDone: r => { SES.wres = r; SES.state = "back"; speak(ITEMS[it.src].ch || ITEMS[it.src].k); setTimeout(() => { if (SES && SES.q[0] === id) render(); }, 700); } });
 };
 const mnemo = ch => { if (MNEMO[ch]) return MNEMO[ch]; const base = ch.normalize("NFD")[0]; return MNEMO[base] ? `${ch} = ${base} + voicing marks. ${MNEMO[base]}` : ""; };
@@ -554,15 +716,29 @@ function optsHTML(opts, ans, picked, act) {
     if (picked !== null && picked !== undefined) cls = o === ans ? "ok" : o === picked ? "bad" : "";
     return `<button class="opt ${IS_JP.test(o) ? "jp" : ""} ${cls}" data-act="${act}" data-o="${esc(o)}" ${picked != null ? "disabled" : ""}><span class="k">${k + 1}</span>${esc(o)}</button>`; }).join("")}</div>`;
 }
-function itemShort(i) { return i.type === "kana" ? i.ch : i.type === "vocab" ? vMain(i) : i.type === "kanji" ? i.k : i.p; }
+function itemShort(i) { return i.type === "kana" ? i.ch : i.type === "vocab" ? vMain(i) : i.type === "kanji" ? i.k : i.type === "custom" ? (i.w.length > 14 ? i.w.slice(0, 13) + "…" : i.w) : i.p; }
+// Swipe on phones: tap/swipe up flips, then → Good and ← Again. Buttons and links keep working as usual.
+function swipeCard(el, auto) {
+  if (!el || !matchMedia("(pointer:coarse)").matches) return;
+  let x0 = 0, y0 = 0, t0 = 0;
+  el.addEventListener("touchstart", e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); }, { passive: true });
+  el.addEventListener("touchmove", e => { if (!SES || SES.state !== "back" || auto) return; const dx = e.touches[0].clientX - x0; el.style.transform = `translateX(${dx / 4}px) rotate(${dx / 60}deg)`; el.classList.toggle("sw-ok", dx > 60); el.classList.toggle("sw-bad", dx < -60); }, { passive: true });
+  el.addEventListener("touchend", e => {
+    el.style.transform = ""; el.classList.remove("sw-ok", "sw-bad");
+    if (!SES || e.target.closest("button,a,input,.opt,ruby")) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (SES.state === "front" && !auto && (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - t0 < 400 || dy < -60)) { ACTS.flip(); return; }
+    if (SES.state === "back" && !auto && Math.abs(dx) > 80 && Math.abs(dy) < 80) answer(dx > 0 ? 3 : 1);
+  });
+}
 function kanaCheck(v) { const it = ITEMS[SES.q[0]]; const val = v.trim().toLowerCase(); if (!val) return; SES.lastOk = it.ans.includes(val); SES.state = "back"; speak(it.ch); render(); }
-ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if (it.type === "vocab" && SES.rev) speak(it.r); render(); };
+ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
 ACTS.gpick = d => { const q = SES.qa; SES.pickd = d.o; SES.lastOk = d.o === q[1]; SES.state = "back"; render(); };
 ACTS.next = () => answer(SES.wres ? SES.wres.grade : SES.lastOk ? 3 : 1);
 ACTS.grade = d => answer(+d.g);
 ACTS.endSession = () => { SES = null; go("#today"); };
 function answer(g) {
-  const id = SES.q.shift(); grade(id, g); SES.done++;
+  const id = SES.q.shift(); grade(id, g); SES.done++; fx(g === 1 ? "bad" : "ok");
   if (g === 1) { SES.miss.add(id); SES.q.splice(Math.min(SES.q.length, 3 + Math.floor(Math.random() * 3)), 0, id); }
   else if (!SES.miss.has(id)) SES.ok++;
   SES.state = "front"; SES.opts = null; SES.pickd = null; SES.wres = null; SES.writer = null; render();
@@ -585,7 +761,7 @@ document.addEventListener("keydown", e => {
 VIEWS.browse = (tab = "vocab", lvArg) => {
   if (!TYPES.includes(tab)) tab = "vocab";
   const lv = lvArg ? +lvArg : L();
-  const tabs = TYPES.map(t => `<a class="pill ${t === tab ? "on" : ""}" href="#browse/${t}/${lv}">${TYPE_LABEL[t]}</a>`).join("");
+  const tabs = TYPES.map(t => `<a class="pill ${t === tab ? "on" : ""}" href="#browse/${t}/${lv}">${TYPE_LABEL[t]}</a>`).join("") + `<a class="pill" href="#mine">My cards <span class="muted">${Object.keys(S.custom).length}</span></a>`;
   const lvs = tab === "kana" ? "" : `<div class="pills">${LEVELS.map(l => `<a class="pill sm ${l === lv ? "on" : ""}" href="#browse/${tab}/${l}">N${l} <span class="muted">${ORDER[tab][l].length}</span></a>`).join("")}</div>`;
   const st = id => { const c = S.cards[id]; return !c ? "s-new" : c.ivl >= 21 ? "s-mature" : c.ivl >= 1 ? "s-known" : "s-learn"; };
   let body = "";
@@ -637,7 +813,8 @@ const DRILLS = {
   dict: ["Dictation", "Hear a word and type it in kana. Trains your ear and spelling."],
   order: ["Sentence order", "Put the words in order (JLPT ★ question). Trains Japanese word order."],
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
-  kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."]
+  kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
+  say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -645,10 +822,12 @@ VIEWS.drills = (name, arg) => {
   if (name && DRILL_VIEWS[name]) return DRILL_VIEWS[name](arg);
   DR = null;
   app().innerHTML = `<section class="card"><h2>Drills</h2><p class="muted small">Short, focused practice for skills flashcards can't train. Drills count toward your streak and study time.</p>
-   <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k];
-     const lock = k === "sent" ? sentencePool(false).length < 15 : k === "dict" ? readableWords(20).length < 4 : false;
-     const tag = ["listen", "kread", "phrases"].includes(k) ? ' <span class="tag">beginner</span>' : lock ? ' <span class="tag">unlocks as you learn more kana</span>' : "";
-     return `<a class="tbtn ${lock ? "locked" : ""}" href="#drills/${k}"><b>${t}${tag}</b><span>${d}</span>${s && s.n ? `<span class="small">${s.n} done · ${pct(s.ok, s.n)}% correct</span>` : ""}</a>`; }).join("")}</div></section>`;
+   <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k], today_ = ((S.log[today()] || {}).dd || {})[k];
+     const need = k === "sent" ? [sentencePool(false).length, 15, "readable sentences"] : k === "dict" ? [readableWords(20).length, 4, "readable words"] : null, lock = need && need[0] < need[1];
+     const voice = ["listen", "dict"].includes(k) && !canSpeak();
+     const tag = (today_ ? ` <span class="tag okt">✓ today</span>` : "") + (["listen", "kread", "phrases"].includes(k) ? ' <span class="tag">beginner</span>' : "") + (voice ? ' <span class="tag">needs a Japanese voice</span>' : "");
+     const lockHTML = lock ? `<span class="small lockline">Unlocks at ${need[1]} ${need[2]}: you have ${need[0]}. Learn more kana to get there.<span class="mbar wide"><span class="mid" style="width:${pct(need[0], need[1])}%"></span></span></span>` : "";
+     return `<a class="tbtn ${lock ? "locked" : ""}" href="#drills/${k}"><b>${t}${tag}</b><span>${d}</span>${lockHTML}${s && s.n ? `<span class="small">${s.n} done · ${pct(s.ok, s.n)}% correct</span>` : ""}</a>`; }).join("")}</div></section>`;
 };
 function drillShell(name, inner, extra = "") {
   const s = S.drills[name] || { n: 0, ok: 0 };
@@ -693,26 +872,28 @@ const CONJ_RULE = {
   i: "い-adj: drop い → くない / かった / くなかった / くて / く · いい→よ-", na: "な-adj: じゃない / だった / じゃなかった / で / に / な+noun"
 };
 const CLS_NAME = { ru: "る-verb (ichidan)", u: "う-verb (godan)", iku: "う-verb (行く: special て/た)", aru: "う-verb (ある: negative ない)", suru: "irregular (する)", kuru: "irregular (くる)", i: "い-adjective", na: "な-adjective" };
-DRILL_VIEWS.conj = () => {
+DRILL_VIEWS.conj = focus => {
   const opt = S.drills.conjOpt || (S.drills.conjOpt = { verbs: true, adjs: true, adv: L() <= 4 });
-  if (!DR || DR.name !== "conj") {
+  if (focus && !CONJ.VFORMS[focus] && !CONJ.AFORMS[focus]) focus = null; // #drills/conj/te practises one form (a weak spot)
+  if (!DR || DR.name !== "conj" || DR.focus !== (focus || null)) {
     let pool = conjWords().filter(w => (w.kind === "v" ? opt.verbs : opt.adjs)); if (!pool.length) pool = conjWords();
+    if (focus) pool = conjWords().filter(w => (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[focus]);
     let w, f, ans;
     for (let k = 0; k < 40 && !ans; k++) {
       w = rnd(pool);
-      const forms = Object.entries(w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS).filter(([, [, fl]]) => fl === 5 || opt.adv).map(([x]) => x);
+      const forms = focus ? [focus] : Object.entries(w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS).filter(([, [, fl]]) => fl === 5 || opt.adv).map(([x]) => x);
       f = rnd(forms); ans = w.kind === "v" ? CONJ.verb(w.v, w.cls, f) : CONJ.adj(w.v, w.cls, f);
     }
-    DR = { name: "conj", w, f, ans, disp: wordDisplay(w.v, w.kind === "v"), label: (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[f][0] };
+    DR = { name: "conj", focus: focus || null, w, f, ans, disp: wordDisplay(w.v, w.kind === "v"), label: (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[f][0] };
   }
   const q = DR;
-  const opts = `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional)</label></div>`;
+  const opts = DR.focus ? `<div class="note small">Focus practice: <b>${esc(q.label)}</b> only. <a href="#drills/conj">Back to all forms</a></div>` : `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional)</label></div>`;
   const ruleKey = q.w.kind === "a" ? q.w.cls : ({ tara: "ta", nakatta: "nai", masen: "masu", mashita: "masu", masendeshita: "masu", want: "masu" }[q.f] || q.f);
   drillShell("conj", `<div class="front"><div class="jp huge2">${esc(q.disp.w)}</div><div class="jp">${q.disp.w !== q.w.v ? esc(q.w.v) : ""} ${sayBtn(q.w.v)}</div><div class="muted small">${esc(q.disp.e)}</div>
      <div class="target">→ <b>${esc(q.label)}</b></div></div>
     ${q.done ? resultHTML(q.ok, `<span class="jp">${esc(q.ans.join(" / "))}</span> ${sayBtn(q.ans[0])}`, `${q.ok ? "" : `<div class="small">You typed: <span class="jp badtxt">${esc(q.typed)}</span></div>`}<div class="small muted">${esc(CLS_NAME[q.w.cls])} · ${esc(CONJ_RULE[ruleKey] || "")}</div>`) : typedInput("type in romaji or kana, Enter")}`, opts);
   $$("[data-copt]").forEach(c => c.addEventListener("change", () => { opt[c.dataset.copt] = c.checked; save(); DR = null; render(); }));
-  if (!q.done) wireTyped(v => { q.typed = IME.norm(v); q.ok = q.ans.some(a => IME.norm(a) === q.typed); q.done = true; drillLog("conj", q.ok); speak(q.ans[0]); render(); });
+  if (!q.done) wireTyped(v => { q.typed = IME.norm(v); q.ok = q.ans.some(a => IME.norm(a) === q.typed); q.done = true; drillLog("conj", q.ok, "conj:" + q.f); speak(q.ans[0]); render(); });
 };
 
 // numbers / time / counters
@@ -740,7 +921,7 @@ DRILL_VIEWS.num = mode => {
   if (!q.done) wireTyped(v => {
     if (mode === "listen") { q.typed = v; const t = digitsOf(v); q.ok = q.k === "date" ? (() => { const [m, d] = v.split(/\D+/).filter(Boolean).map(Number); return `${m}${z2(d || 0)}` === q.digits; })() : t === q.digits; }
     else { q.typed = IME.norm(v); q.ok = q.ans.some(a => IME.norm(a) === q.typed); }
-    q.done = true; drillLog("num", q.ok); if (mode === "read") speak(q.ans[0]); render();
+    q.done = true; drillLog("num", q.ok, "num:" + q.k); if (mode === "read") speak(q.ans[0]); render();
   }, mode === "read");
 };
 
@@ -810,14 +991,15 @@ ACTS.rpick = d => {
 const CONFUSE = [["シ", "ツ"], ["ソ", "ン"], ["ソ", "リ"], ["ぬ", "め"], ["わ", "ね", "れ"], ["る", "ろ"], ["さ", "ち"], ["は", "ほ"], ["き", "さ"], ["い", "り"], ["ク", "ケ", "タ"], ["ウ", "ワ", "フ"], ["コ", "ユ"], ["ノ", "メ"], ["チ", "テ"], ["あ", "お"], ["ま", "も"], ["た", "な"], ["シ", "ミ"], ["う", "つ"], ["こ", "い"], ["ぬ", "ね"], ["ナ", "メ"], ["ハ", "ル"], ["ア", "マ"], ["ヌ", "ス"], ["そ", "ろ"], ["け", "は"], ["ほ", "ま"], ["シ", "ン"], ["ツ", "ソ"]];
 const KANA_R = {}; ORDER.kana[5].forEach(id => (KANA_R[ITEMS[id].ch] = ITEMS[id].r));
 const KATA_WORDS = ALL("vocab").map(id => ITEMS[id]).filter(i => /^[゠-ヿ]+$/.test(i.w) && i.w.length >= 3);
-DRILL_VIEWS.kana = () => {
-  if (!DR || DR.name !== "kana") {
-    if (Math.random() < 0.6 || !KATA_WORDS.length) {
-      const grp = rnd(CONFUSE), ch = rnd(grp), ans = KANA_R[ch];
+DRILL_VIEWS.kana = focus => {
+  focus = focus && KANA_R[decodeURIComponent(focus)] ? decodeURIComponent(focus) : null; // #drills/kana/ね: the look-alikes of one weak kana
+  if (!DR || DR.name !== "kana" || DR.focus !== focus) {
+    if (focus || Math.random() < 0.6 || !KATA_WORDS.length) {
+      const groups = focus ? CONFUSE.filter(g => g.includes(focus)) : CONFUSE, grp = groups.length ? rnd(groups) : [focus], ch = focus && Math.random() < 0.6 ? focus : rnd(grp), ans = KANA_R[ch];
       const opts = [...new Set([...grp.map(c => KANA_R[c]), ...shuffle(Object.values(KANA_R).filter(r => r.length <= 3))])].slice(0, 4);
-      DR = { name: "kana", mode: "mc", ch, ans, opts: shuffle(opts) };
+      DR = { name: "kana", mode: "mc", focus, ch, ans, opts: shuffle(opts) };
     } else {
-      const lvPool = KATA_WORDS.filter(i => i.lv >= Math.max(3, L())); DR = { name: "kana", mode: "kw", it: rnd(lvPool.length ? lvPool : KATA_WORDS) };
+      const lvPool = KATA_WORDS.filter(i => i.lv >= Math.max(3, L())); DR = { name: "kana", mode: "kw", focus, it: rnd(lvPool.length ? lvPool : KATA_WORDS) };
     }
   }
   const q = DR;
@@ -830,9 +1012,9 @@ DRILL_VIEWS.kana = () => {
     if (!q.done) wireTyped(v => { q.ok = IME.norm(v) === IME.norm(q.it.w); q.done = true; drillLog("kana", q.ok); speak(q.it.w); render(); });
   }
 };
-ACTS.kpick = d => { const q = DR; q.picked = d.o; q.ok = d.o === q.ans; q.done = true; drillLog("kana", q.ok); speak(q.ch); render(); };
+ACTS.kpick = d => { const q = DR; q.picked = d.o; q.ok = d.o === q.ans; q.done = true; drillLog("kana", q.ok, "kana:" + q.ch); speak(q.ch); render(); };
 document.addEventListener("keydown", e => {
-  if (!DR || DR.done || e.target.matches("input,textarea") || !/^[1-4]$/.test(e.key)) return;
+  if (!DR || DR.done || !location.hash.startsWith("#drills/") || e.target.matches("input,textarea") || !/^[1-4]$/.test(e.key)) return;
   if (DR.name === "kana" && DR.mode === "mc" && DR.opts[+e.key - 1]) ACTS.kpick({ o: DR.opts[+e.key - 1] });
 });
 
@@ -904,7 +1086,7 @@ DRILL_VIEWS.sent = mode => {
 ACTS.sshow = () => { DR.shown = true; render(); };
 ACTS.sgrade = d => { drillLog("sent", +d.g >= 1); DR = null; render(); };
 document.addEventListener("keydown", e => {
-  if (!DR || DR.name !== "sent" || e.target.matches("input,textarea")) return;
+  if (!DR || DR.name !== "sent" || !location.hash.startsWith("#drills/") || e.target.matches("input,textarea")) return;
   if (!DR.shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); ACTS.sshow(); }
   else if (DR.shown && /^[1-3]$/.test(e.key)) ACTS.sgrade({ g: +e.key - 1 });
 });
@@ -943,7 +1125,7 @@ DRILL_VIEWS.listen = mode => {
   drillShell("listen", `<div class="front"><button class="btn big" data-say="${esc(q.say)}">&#9654; Play again</button><div class="muted small">Which one did you hear?</div>
     ${optsHTML(q.opts, q.ans, q.done ? q.picked : null, "lpick")}</div>${q.done ? resultHTML(q.ok, `<span class="jp">${esc(q.ans)}</span>`, `<div class="small muted">${esc(q.info)}</div>`) : ""}`, tabs);
 };
-ACTS.lpick = d => { const q = DR; if (q.done) return; q.picked = d.o; q.ok = d.o === q.ans; q.done = true; drillLog("listen", q.ok); speak(q.say); render(); };
+ACTS.lpick = d => { const q = DR; if (q.done) return; q.picked = d.o; q.ok = d.o === q.ans; q.done = true; drillLog("listen", q.ok, "listen:" + q.mode); speak(q.say); render(); };
 
 DRILL_VIEWS.kread = mode => {
   mode = mode === "speed" ? "speed" : "words";
@@ -1000,10 +1182,81 @@ DRILL_VIEWS.phrases = mode => {
 };
 ACTS.ppick = d => { const q = DR; if (q.done) return; q.picked = d.o; q.ok = d.o === q.ans; q.done = true; drillLog("phrases", q.ok); render(); };
 document.addEventListener("keydown", e => {
-  if (!DR || DR.done || e.target.matches("input,textarea") || !/^[1-4]$/.test(e.key)) return;
+  if (!DR || DR.done || !location.hash.startsWith("#drills/") || e.target.matches("input,textarea") || !/^[1-4]$/.test(e.key)) return;
   const o = DR.opts && DR.opts[+e.key - 1]; if (!o) return;
   if (DR.name === "listen") ACTS.lpick({ o }); else if (DR.name === "phrases") ACTS.ppick({ o });
 });
+
+// ---- Say it: speaking practice ----
+function sayPool() {
+  const known = ALL("vocab").filter(id => S.cards[id] && S.cards[id].reps).map(id => ITEMS[id]).filter(i => !/[～〜]/.test(i.r));
+  const mine = Object.values(S.custom).filter(c => S.cards[c.id]).map(c => ({ w: c.w, r: c.r || c.w, e: c.e, src: c.src }));
+  const phrases = PHRASES.map(p => ({ w: p[0], r: p[0], e: p[1] }));
+  return known.length >= 10 ? [...known, ...known, ...mine, ...phrases.slice(0, 10)] : [...phrases, ...readableWords(80), ...mine];
+}
+DRILL_VIEWS.say = () => {
+  if (!DR || DR.name !== "say") { const it = rnd(sayPool()); DR = { name: "say", it, heard: null }; }
+  const q = DR, it = q.it, main = it.lv ? vMain(it) : it.w, shown = `<div class="jp huge2">${esc(main)}</div>${main !== it.r ? `<div class="jp muted">${esc(it.r)}</div>` : ""}`;
+  const how = SPEECH ? `Tap <b>🎙</b> and say it. The app checks what it heard.` : `This browser can't recognise speech, so record yourself: listen to the model, record, then compare.`;
+  drillShell("say", `<p class="small muted">${how} Say it out loud even when it feels silly: speaking is what makes words come out in conversation.</p>
+    <div class="front">${shown}<div class="big-en">${esc(it.e)}</div>
+      <div class="bar center">${sayBtn(it.r)} ${SPEECH ? `<button class="btn big" data-act="saymic">🎙 Say it</button>` : `<button class="btn big" data-act="sayrec">● Record (3 s)</button>`}</div>
+      <div id="sayout" class="small">${q.out || ""}</div></div>
+    ${q.done ? `<button class="btn big wide" data-act="dnext">Next <span class="k">Enter</span></button>` : !SPEECH && q.clip ? `<div class="grades three"><button class="g g1" data-act="sayself" data-g="0"><span>Not yet</span></button><button class="g g3" data-act="sayself" data-g="1"><span>Sounded right</span></button></div>` : `<div class="bar center"><button class="btn ghost sm" data-act="dnext">Skip</button></div>`}`);
+};
+ACTS.saymic = (d, el) => {
+  const q = DR; el.classList.add("on"); $("#sayout").textContent = "Listening…";
+  listenOnce((alts, err) => {
+    el.classList.remove("on"); if (DR !== q) return;
+    if (!alts) { $("#sayout").textContent = MIC_ERR[err] || `Couldn't listen (${err}).`; return; }
+    const m = SAY.match(alts, q.it.r, q.it.w); q.done = true; q.ok = m.ok;
+    q.out = m.ok ? `<div class="ans ok">✓ Sounds right</div>` : `<div class="ans bad">✗ Not quite</div><div>Heard: <span class="jp badtxt">${esc(m.heard)}</span> <span class="muted">(${m.score}% match)</span></div><div class="muted">Listen to the model ${sayBtn(q.it.r)} and try again with the mic.</div>`;
+    drillLog("say", m.ok, "say:"); render();
+  });
+};
+ACTS.sayrec = async () => {
+  const q = DR; speak(q.it.r); $("#sayout").textContent = "Listen… then speak when recording starts";
+  await new Promise(r => setTimeout(r, 1400 + q.it.r.length * 180));
+  try { $("#sayout").innerHTML = `<b class="badtxt">● Recording…</b>`; q.clip = await recordClip(3000); } catch (e) { $("#sayout").textContent = e.message || "Microphone blocked."; return; }
+  q.out = `<div>Compare: ${sayBtn(q.it.r)} model · <button class="btn ghost sm" data-act="playclip">▶ you</button></div>`; render(); new Audio(q.clip).play();
+};
+ACTS.playclip = () => DR && DR.clip && new Audio(DR.clip).play();
+ACTS.sayself = d => { DR.done = true; DR.ok = d.g === "1"; drillLog("say", DR.ok, "say:"); render(); };
+
+// ---- My cards: your own words, and lines saved from Watch ----
+const hashId = s => { let h = 5381; for (const c of String(s)) h = ((h << 5) + h + c.codePointAt(0)) >>> 0; return h.toString(36); };
+function saveCustom(c) { S.custom[c.id] = c; addCustom(c); introduce(c.id); save(); }
+function deleteCustom(id) { delete S.custom[id]; delete S.cards[id]; delete ITEMS[id]; save(); }
+VIEWS.mine = deckArg => {
+  const all = Object.values(S.custom), decks = [...new Set(all.map(c => c.deck || "My cards"))].sort();
+  const deck = deckArg ? decodeURIComponent(deckArg) : null, list = all.filter(c => !deck || (c.deck || "My cards") === deck).sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+  const st = id => { const c = S.cards[id]; return !c ? "" : c.ivl >= 21 ? "s-mature" : c.ivl >= 1 ? "s-known" : "s-learn"; };
+  app().innerHTML = `<section class="card"><h2>My cards</h2>
+    <p class="small muted">Words from class, a textbook or a show. They join your daily reviews like every other card. Lines you save in <a href="#watch">Watch</a> land here too.</p>
+    <form id="mineForm" class="setform">
+      <label>Japanese <input name="w" class="search jp" required placeholder="e.g. 大丈夫 or いただきます" autocomplete="off"></label>
+      <label>Reading <span class="small muted">(kana or romaji, optional when it's all kana)</span><input name="r" class="search jp" placeholder="e.g. daijoubu" autocomplete="off"><span id="mprev" class="small jp muted"></span></label>
+      <label>Meaning <input name="e" class="search" required placeholder="e.g. it's okay; all right" autocomplete="off"></label>
+      <label>Deck <input name="deck" class="search" list="mdecks" value="${esc(deck && !deck.startsWith("Watch:") ? deck : "My cards")}" autocomplete="off"><datalist id="mdecks">${decks.map(d => `<option value="${esc(d)}">`).join("")}</datalist></label>
+      <label>Note <span class="small muted">(optional: where you saw it, a mnemonic…)</span><input name="note" class="search" autocomplete="off"></label>
+      <button class="btn">+ Add card</button></form></section>
+  <section class="card"><h2>${deck ? esc(deck) : "All decks"} <span class="muted small">${list.length}</span></h2>
+    <div class="pills"><a class="pill sm ${deck ? "" : "on"}" href="#mine">All</a>${decks.map(d => `<a class="pill sm ${d === deck ? "on" : ""}" href="#mine/${encodeURIComponent(d)}">${esc(d)} <span class="muted">${all.filter(c => (c.deck || "My cards") === d).length}</span></a>`).join("")}</div>
+    ${list.length ? `<div class="bar"><button class="btn" data-act="reviewIds" data-ids="${esc(list.map(c => c.id).join(","))}">Review ${deck ? "this deck" : "all"} now</button></div>
+      <table class="vt">${list.map(c => `<tr class="${st(c.id)}"><td class="jp">${c.fu ? customRuby(c) : esc(c.w)}${c.r && c.r !== c.w && !c.fu ? `<div class="small muted">${esc(c.r)}</div>` : ""}</td><td>${esc(c.e || "")}${c.src ? `<div class="small muted">${esc(c.src)}</div>` : ""}</td><td>${sayBtn(c.r || c.w)}<button class="btn ghost sm" data-act="mdel" data-id="${esc(c.id)}" aria-label="Delete">✕</button></td></tr>`).join("")}</table>`
+      : `<p class="muted">No cards yet. Add one above, or tap ☆ on a line in Watch.</p>`}</section>`;
+  const f = $("#mineForm");
+  f.r.addEventListener("input", () => ($("#mprev").textContent = /[a-z]/i.test(f.r.value) ? IME.toKana(f.r.value) : ""));
+  f.addEventListener("submit", e => {
+    e.preventDefault(); const w = f.w.value.trim(), e_ = f.e.value.trim(); if (!w || !e_) return;
+    let r = f.r.value.trim(); r = /[a-z]/i.test(r) ? IME.toKana(r) : r || (HAS_KANJI.test(w) ? "" : w);
+    if (!r && !confirm("No reading given. Audio will read the kanji as the voice guesses. Add anyway?")) return;
+    const id = "c:" + hashId(w + "|" + r);
+    if (S.custom[id] && !confirm("You already have this card. Replace it?")) return;
+    saveCustom({ id, w, r, e: e_, deck: f.deck.value.trim() || "My cards", note: f.note.value.trim(), added: today() }); render();
+  });
+};
+ACTS.mdel = d => { const c = S.custom[d.id]; if (c && confirm(`Delete "${c.w}" and its review history?`)) { deleteCustom(d.id); render(); } };
 
 // ---- Guide ----
 const guideFor = lv => GUIDE.filter(g => g.lv === lv);
@@ -1027,10 +1280,10 @@ const GQ = {}, GP = {};
 ACTS.gqpick = (d, el) => {
   const id = location.hash.split("/")[1], g = GUIDE.find(x => x.id === id); if (!g) return;
   const picks = GP[id] || (GP[id] = {}); if (picks[+d.q] !== undefined) return; picks[+d.q] = d.o;
-  if (g.check.every((c, k) => picks[k] !== undefined)) { const sc = g.check.filter((c, k) => picks[k] === c[1]).length; const r = (S.guide[id] = S.guide[id] || { best: 0 }); r.best = Math.max(r.best, sc); logDay(); save(); }
+  if (g.check.every((c, k) => picks[k] !== undefined)) { const sc = g.check.filter((c, k) => picks[k] === c[1]).length; const r = (S.guide[id] = S.guide[id] || { best: 0 }); r.best = Math.max(r.best, sc); logDay().gl = 1; save(); }
   const y = window.scrollY; render(); window.scrollTo(0, y);
 };
-ACTS.gdone = d => { S.guide[d.id] = { best: 0 }; save(); render(); };
+ACTS.gdone = d => { S.guide[d.id] = { best: 0 }; logDay().gl = 1; save(); render(); };
 
 // ---- Tests ----
 let TEST = null;
@@ -1141,6 +1394,20 @@ function finishTest() {
 }
 ACTS.requeue = (d, el) => { d.ids.split(",").forEach(id => { if (!ITEMS[id]) return; introduce(id); S.cards[id].due = today(); }); save(); el.textContent = "Added ✓"; el.disabled = true; $("#dueBadge").textContent = dueIds().length || ""; };
 const bar = p => `<span class="mbar"><span style="width:${p}%" class="${p >= 70 ? "good" : p >= 50 ? "mid" : "low"}"></span></span>`;
+// N5 exam parts (question counts from the current format, approximate: check jlpt.jp) and where to practise each in the app
+const EXAM_N5 = [
+  ["言語知識（文字・語彙）", 20, [["漢字読み", "Kanji reading: pick the reading of an underlined word", 7, "#test", "mock: reading questions"], ["表記", "Orthography: pick the kanji/katakana for a word in hiragana", 5, "#drills/write/words", "Writing → Words"],
+    ["文脈規定", "Fill the blank with the right word", 6, "#today", "daily vocab reviews"], ["言い換え類義", "Pick the sentence that means the same", 3, "#drills/sent", "Sentence reading"]]],
+  ["言語知識（文法）・読解", 40, [["文法形式の判断", "Grammar fill-in (particles, forms)", 9, "#browse/grammar/5", "grammar cards"], ["文の組み立て", "Sentence order: which word goes in ★", 4, "#drills/order", "Sentence order"],
+    ["文章の文法", "Grammar in a short text", 4, "#drills/read", "Reading"], ["内容理解（短文）", "Short passages (~80 characters)", 2, "#drills/read", "Reading"], ["内容理解（中文）", "Mid-length passage (~250 characters)", 2, "#drills/read", "Reading"], ["情報検索", "Find information in a notice or timetable", 1, "#drills/num", "Numbers & time"]]],
+  ["聴解", 30, [["課題理解", "Listen and decide what the person will do next", 7, "#drills/sent/listen", "Listening sentences"], ["ポイント理解", "Listen for one specific point (time, place, reason)", 6, "#drills/num/listen", "Numbers: listen"],
+    ["発話表現", "Look at a picture: what do you say?", 5, "#drills/phrases", "Survival phrases"], ["即時応答", "Hear a short line, pick the right reply", 6, "#drills/phrases/quiz", "Phrases quiz"]]]];
+function examFormatHTML(lv) {
+  const scoring = `<p class="small">Scores are scaled, not raw: <b>${esc(LV[lv].pass)}</b>. You need the total <i>and</i> every section minimum, so a strong section can't save a very weak one.</p>`;
+  if (lv !== 5) return `<p class="small">${LV[lv].secs.map(x => `<b>${x[0]}</b> ${x[1]} min`).join(" · ")}</p>${scoring}<p class="small muted">Question types are similar to N5 with more of each. Practise with the free samples on jlpt.jp and the 公式問題集 workbook.</p>`;
+  return EXAM_N5.map(([sec, min, parts]) => `<h3>${sec} <span class="muted small">${min} min</span></h3><table class="vt exam">${parts.map(([jp, en, n, h, where]) => `<tr><td class="jp">${jp}</td><td class="small">${esc(en)}</td><td class="small muted">~${n}</td><td class="small"><a href="${h}">${esc(where)}</a></td></tr>`).join("")}</table>`).join("") + scoring +
+    `<p class="small muted">Answers are multiple choice on a mark sheet. There's no penalty for guessing, so never leave a blank. Listening plays each clip once; take notes.</p>`;
+}
 const OFFICIAL = [["Vocabulary (文字・語彙)", F.V], ["Grammar (文法)", F.G], ["Reading (読解)", F.R], ["Listening (聴解) questions", F.L], ["Answer sheet (正答表)", F.ans], ["Problem booklet (N5-mondai; may overlap with the files above)", F.mondai]];
 VIEWS.test = () => {
   const hist = S.tests.slice().reverse().slice(0, 25), lv = L();
@@ -1150,6 +1417,7 @@ VIEWS.test = () => {
       <button class="tbtn" data-act="test" data-kind="quick"><b>Quick test</b><span>15 questions from everything you've learned · instant feedback</span></button>
       ${LEVELS.map(l => `<button class="tbtn ${l === lv ? "cur" : ""}" data-act="test" data-kind="full" data-lv="${l}"><b>N${l} full mock${l === lv ? " (your level)" : ""}</b><span>~${l >= 4 ? 45 : 37}${canSpeak() ? "+" : ""} questions: vocab, kanji, grammar${l >= 4 ? ", sentence order" : ""}, reading${canSpeak() ? ", listening" : ""} · ${LV[l].mock} min · results at the end</span></button>`).join("")}
     </div>${canSpeak() ? "" : `<p class="small muted">Listening sections need a Japanese voice (see Settings).</p>`}</section>
+  <details class="card fold"><summary><h2>How the N${lv} exam works</h2></summary>${examFormatHTML(lv)}</details>
   <section class="card"><h2>Official JLPT N5 sample test</h2>
     <p class="muted small">Take it in N5 weeks 12, 22 and 29. Timing: vocab 20 min, grammar + reading 40 min, listening 30 min. For N4–N1, use the free official sample questions on jlpt.jp and the 公式問題集 workbooks, and log scores below.</p>
     <ul class="files">${OFFICIAL.map(o => `<li><a href="${href(o[1])}" target="_blank" rel="noopener">${esc(o[0])}</a></li>`).join("")}</ul>
@@ -1208,30 +1476,67 @@ ACTS.setLevel = d => {
 };
 
 // ---- Stats ----
+// ---- Weekly summary: this week vs last week, and whether you're on pace for the exam ----
+function weekAgg(endDay) {
+  const a = { r: 0, ok: 0, n: 0, sec: 0, days: 0, dr: 0 };
+  for (let k = 0; k < 7; k++) { const Lg = S.log[addDays(endDay, -k)]; if (!Lg) continue; a.r += Lg.r || 0; a.ok += Lg.ok || 0; a.n += Lg.n || 0; a.sec += Lg.sec || 0; a.dr += Lg.dr || 0; if (active(Lg)) a.days++; }
+  return a;
+}
+function paceInfo() {
+  const sched = TYPES.flatMap(t => curIds(t)).filter(id => UNLOCK[id] <= effDay()), started = sched.filter(id => S.cards[id]).length, behind = sched.length - started;
+  const all = TYPES.flatMap(t => curIds(t)), done = all.filter(id => S.cards[id]).length;
+  return { behind, done, total: all.length, ok: behind <= 10 };
+}
+function weeklySummaryHTML(compact) {
+  const wk = weekAgg(today()), prev = weekAgg(addDays(today(), -7)), pace = paceInfo(), ws = weakSpots(1)[0];
+  if (compact && (!wk.days || ![0, 1].includes(new Date().getDay()))) return ""; // on Today: only Sunday/Monday, as a weekly check-in
+  const delta = (a, b, unit = "") => (b ? `<small class="${a >= b ? "okt" : "badt"}">${a >= b ? "▲" : "▼"} ${Math.abs(a - b)}${unit}</small>` : "");
+  const acc = pct(wk.ok, wk.r), accP = pct(prev.ok, prev.r);
+  const body = `<div class="stats4"><div><b>${wk.days}/7</b><span>days studied</span></div><div><b>${wk.r}</b><span>reviews ${delta(wk.r, prev.r)}</span></div><div><b>${wk.r ? acc + "%" : "—"}</b><span>accuracy ${prev.r && wk.r ? delta(acc, accP, "%") : ""}</span></div><div><b>${wk.n}</b><span>new items ${delta(wk.n, prev.n)}</span></div></div>
+    <p class="small">${pace.ok ? `<span class="oktxt">✓ On pace</span> for ${fmtDate(S.settings.exam)}` : `<span class="badtxt">${pace.behind} items behind</span> the plan. One extra Learn batch a day catches up`} · N${L()} material started: ${pace.done}/${pace.total} · ${Math.round(wk.sec / 60)} min this week${ws ? ` · weakest: <a href="${ws.link}">${esc(ws.name)}</a> (${ws.acc}%)` : ""}</p>`;
+  return compact ? `<section class="card"><h2>Your week</h2>${body}<a class="small" href="#stats">More in Stats →</a></section>` : `<section class="card"><h2>This week</h2>${body}</section>`;
+}
 VIEWS.stats = () => {
+  const nCards = Object.keys(S.cards).length;
+  if (!nCards) {
+    app().innerHTML = `<section class="card empty"><div class="burst" aria-hidden="true">📈</div><h2>Your stats start after your first review</h2><p class="muted">Learn your first kana row on Today. From then on you'll see your streak, accuracy, weak spots and a weekly summary here.</p><a class="btn" href="#today">Go to Today</a></section>`;
+    return;
+  }
+  const showAll = !!S.settings.statsAll, lv = L();
   const rows = LEVELS.map(l => [...TYPES, "write"].filter(t => ORDER[t][l].length).map(t => {
     const ids = ORDER[t][l], n = ids.length, i = introducedIn(ids).length, k = knownIn(ids).length, m = matureIn(ids).length;
+    if (!showAll && l < lv && !i) return "";
     return `<tr><td>N${l}</td><td><span class="tag t-${t}">${TYPE_LABEL[t]}</span></td><td>${i}/${n}</td><td>${m}</td><td><span class="mbar stack"><span class="good" style="width:${pct(m, n)}%"></span><span class="mid" style="width:${pct(k - m, n)}%"></span><span class="low" style="width:${pct(i - k, n)}%"></span></span></td></tr>`;
   }).join("")).join("");
+  const mine = Object.keys(S.custom).filter(id => S.cards[id]);
+  const mineRow = mine.length ? (() => { const i = mine.length, k = knownIn(mine).length, m = matureIn(mine).length; return `<tr><td></td><td><span class="tag t-custom">Mine</span></td><td>${i}</td><td>${m}</td><td><span class="mbar stack"><span class="good" style="width:${pct(m, i)}%"></span><span class="mid" style="width:${pct(k - m, i)}%"></span><span class="low" style="width:${pct(i - k, i)}%"></span></span></td></tr>`; })() : "";
   const days = []; for (let k = 29; k >= 0; k--) days.push(addDays(today(), -k));
   const maxR = Math.max(10, ...days.map(d => (S.log[d] || {}).r || 0));
   const last30 = days.reduce((a, d) => { const Lg = S.log[d]; if (Lg) { a.r += Lg.r; a.ok += Lg.ok; a.sec += Lg.sec; } return a; }, { r: 0, ok: 0, sec: 0 });
   const leeches = Object.entries(S.cards).filter(([id, c]) => ITEMS[id] && c.lapses >= 4).map(([id]) => id);
-  const upcoming = []; for (let k = 1; k <= 7; k++) { const d = addDays(today(), k); upcoming.push([d, Object.values(S.cards).filter(c => c.due === d).length]); }
+  const fc = []; for (let k = 0; k < 30; k++) { const d = addDays(today(), k); fc.push([d, Object.entries(S.cards).filter(([id, c]) => ITEMS[id] && (k ? c.due === d : c.due <= d)).length]); }
+  const maxF = Math.max(10, ...fc.map(x => x[1]));
   const Rs = Object.values(S.cards).map(retrievNow).filter(x => x !== null);
   const mocks = S.tests.filter(t => t.kind === "full" || t.kind === "official").slice(-10);
   const drills = Object.entries(S.drills).filter(([k]) => DRILLS[k]);
-  app().innerHTML = `<section class="card"><h2>Memory</h2><div class="stats3"><div><b>${Object.keys(S.cards).length}</b><span>cards</span></div><div><b>${Rs.length ? Math.round((100 * Rs.reduce((a, b) => a + b, 0)) / Rs.length) + "%" : "—"}</b><span>est. recall now (FSRS)</span></div><div><b>${streak()}</b><span>day streak</span></div></div></section>
-  <section class="card"><h2>Progress by level</h2><table class="vt"><tr><th></th><th></th><th>Started</th><th>Mature</th><th></th></tr>${rows}</table>
-    <div class="legend small"><span class="s-mature">mature</span><span class="s-known">known</span><span class="s-learn">learning</span></div></section>
+  const ws = weakSpots(6);
+  app().innerHTML = `${weeklySummaryHTML(false)}
+  <section class="card"><h2>Memory</h2><div class="stats3"><div><b>${nCards}</b><span>cards</span></div><div><b>${Rs.length ? Math.round((100 * Rs.reduce((a, b) => a + b, 0)) / Rs.length) + "%" : "—"}</b><span>${Rs.length ? "est. recall now (FSRS)" : "recall: after your first reviews"}</span></div><div><b>${streak()}</b><span>day streak</span></div></div></section>
+  <section class="card"><h2>Weak spots</h2>${ws.length ? `<p class="small muted">From your last 20 answers in each skill. Under 75% shows up here and becomes your drill of the day.</p>${ws.map(x => `<div class="row"><span>${esc(x.name)}</span><span class="sp"></span>${bar(x.acc)} <span class="small">${x.acc}%</span><a class="btn ghost sm" href="${x.link}">Practise</a></div>`).join("")}` : `<p class="muted">None right now. Skills show up here once you get under 75% in one (after at least 5 tries).</p>`}</section>
+  <section class="card"><h2>Progress by level</h2><table class="vt"><tr><th></th><th></th><th>Started</th><th>Mature</th><th></th></tr>${rows}${mineRow}</table>
+    <div class="legend small"><span class="s-mature">mature</span><span class="s-known">known</span><span class="s-learn">learning</span></div>
+    <a href="#" class="small" data-act="statsAll">${showAll ? "Show only my level and below" : "Show harder levels too"}</a></section>
   <section class="card"><h2>Last 30 days</h2>
-    <div class="stats3"><div><b>${last30.r}</b><span>reviews</span></div><div><b>${pct(last30.ok, last30.r)}%</b><span>accuracy</span></div><div><b>${Math.round(last30.sec / 60)}</b><span>minutes</span></div></div>
-    <div class="chart">${days.map(d => { const r = (S.log[d] || {}).r || 0; return `<div title="${d}: ${r}"><span style="height:${pct(r, maxR)}%"></span></div>`; }).join("")}</div>
-    <p class="small muted">Next 7 days due: ${upcoming.map(([d, n]) => `${fmtDate(d)} ${n}`).join(" · ")}</p></section>
-  <section class="card"><h2>Drills</h2>${drills.length ? `<table class="vt">${drills.map(([k, s]) => `<tr><td>${DRILLS[k][0]}</td><td>${s.n}</td><td>${pct(s.ok, s.n)}%</td><td>${bar(pct(s.ok, s.n))}</td></tr>`).join("")}</table>` : `<p class="muted">No drills yet.</p>`}</section>
-  <section class="card"><h2>Mock and official scores</h2>${mocks.length ? `<table class="vt">${mocks.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${t.kind} N${t.lv || 5}</td><td class="small">${Object.entries(t.sections).map(([k, s]) => `${k} ${pct(s[0], s[1])}%`).join(" · ")}</td><td>${bar(t.pct)}</td></tr>`).join("")}</table>` : `<p class="muted">Take a full mock on the Test tab. Aim for 70%+ before the exam.</p>`}</section>
+    <div class="stats3"><div><b>${last30.r}</b><span>reviews</span></div><div><b>${last30.r ? pct(last30.ok, last30.r) + "%" : "—"}</b><span>accuracy</span></div><div><b>${Math.round(last30.sec / 60)}</b><span>minutes</span></div></div>
+    ${last30.r ? `<div class="chart">${days.map(d => { const r = (S.log[d] || {}).r || 0; return `<div title="${d}: ${r}"><span style="height:${pct(r, maxR)}%"></span></div>`; }).join("")}</div><div class="small muted spread"><span>${fmtDate(days[0])}</span><span>today</span></div>` : `<p class="small muted">Your review chart appears after your first reviews.</p>`}</section>
+  <section class="card"><h2>Coming up: next 30 days</h2>
+    <div class="chart fc">${fc.map(([d, n]) => `<div title="${d}: ${n} due"><span style="height:${pct(n, maxF)}%"></span></div>`).join("")}</div>
+    <div class="small muted spread"><span>today ${fc[0][1]}</span><span>tomorrow ${fc[1][1]} · this week ${fc.slice(1, 8).reduce((a, x) => a + x[1], 0)}</span></div></section>
+  <section class="card"><h2>Drills</h2>${drills.length ? `<table class="vt">${drills.map(([k, s]) => `<tr><td>${DRILLS[k][0]}</td><td>${s.n}</td><td>${pct(s.ok, s.n)}%</td><td>${bar(pct(s.ok, s.n))}</td></tr>`).join("")}</table>` : `<p class="muted">No drills yet. Try the <a href="#drills">drill of the day</a>.</p>`}</section>
+  <section class="card"><h2>Mock and official scores</h2>${mocks.length ? `<table class="vt">${mocks.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${t.kind} N${t.lv || 5}</td><td class="small">${Object.entries(t.sections).map(([k, s]) => `${k} ${pct(s[0], s[1])}%`).join(" · ")}</td><td>${bar(t.pct)}</td></tr>`).join("")}</table>` : `<p class="muted">Take a full mock on the <a href="#test">Test tab</a>. Aim for 70%+ before the exam.</p>`}</section>
   <section class="card"><h2>Leeches (failed 4+ times)</h2>${leeches.length ? `<p class="jp">${leeches.map(id => esc(itemShort(ITEMS[id]))).join(" · ")}</p><button class="btn" data-act="reviewIds" data-ids="${esc(leeches.join(","))}">Drill leeches now</button><p class="small muted">Tip: write a mnemonic, look at the stroke order, or make your own sentence with it.</p>` : `<p class="muted">None. Good.</p>`}</section>`;
 };
+ACTS.statsAll = () => { S.settings.statsAll = !S.settings.statsAll; save(); render(); };
 
 // ---- Settings ----
 VIEWS.settings = () => {
@@ -1247,25 +1552,38 @@ VIEWS.settings = () => {
       <label>Speech rate <input type="range" name="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}"> <button type="button" class="btn ghost" data-say="にほんごを べんきょうしています。">Test</button></label>
       <label class="chk"><input type="checkbox" name="writing" ${s.writing !== false ? "checked" : ""}> Writing cards: handwrite every kana and kanji you learn, checked stroke by stroke (strongly recommended)</label>
       <label class="chk"><input type="checkbox" name="furi" ${s.furi ? "checked" : ""}> Always show furigana in example sentences (off = tap a word to see its reading)</label>
-      <label class="chk"><input type="checkbox" name="production" ${s.production ? "checked" : ""}> Production mode: show English first on half of the mature vocab (turn on once basics are solid)</label>
+      <label class="chk"><input type="checkbox" name="production" ${s.production ? "checked" : ""}> Both directions: words you know well (7+ days) sometimes show English first, so you practise producing them too</label>
+      <label class="chk"><input type="checkbox" name="fx" ${s.fx !== false ? "checked" : ""}> Sound and vibration on answers</label>
+      <label>Daily review limit <span class="small muted">(0 = no limit). Extra due cards wait for the next day, most overdue first. Useful after a break.</span><input type="number" name="cap" min="0" max="999" step="10" value="${+s.cap || 0}" style="width:100px"></label>
       <button class="btn">Save settings</button>
     </form>
     ${JA_VOICE ? "" : `<p class="small muted">To get audio, install a Japanese voice. Android: Settings → System → Languages → Text-to-speech → Google → install Japanese voice data. Windows: Settings → Time & Language → Speech → Add voices → Japanese. Linux: Chrome usually has no offline Japanese voice; use your phone for listening drills.</p>`}</section>
-  <section class="card"><h2>Backup and sync between devices</h2>
+  <section class="card"><h2>Daily reminder</h2>
+    <p class="small muted">Pick a time, then add the reminder to your phone's calendar: it repeats every day with an alert and works even when the app is closed.</p>
+    <div class="bar"><label>Time <input type="time" id="remT" value="${esc(s.remind || "19:00")}"></label><button class="btn" data-act="remIcs">Add to calendar (.ics)</button>
+      ${"Notification" in window ? `<button class="btn ghost" data-act="remNote">${Notification.permission === "granted" ? "✓ Notifications on" : "Also notify while the app is open"}</button>` : ""}</div></section>
+  <section class="card"><h2>Sync between devices</h2>
+    ${syncCardHTML()}</section>
+  <section class="card"><h2>Install on your phone</h2>
+    <p class="small muted">${/^https?:/.test(location.protocol) ? `Use the browser menu → <b>Add to Home screen</b> / <b>Install app</b>. It opens full-screen and works offline.` : `You opened the app as a file, which browsers can't install. To get a home-screen app that works offline, serve this folder over HTTPS (for example GitHub Pages, or <code>npm run serve</code> for localhost), open it in Chrome and choose <b>Install app</b>. Or use the Android app.`}</p></section>
+  <section class="card"><h2>Backup and manual sync</h2>
     <p class="small muted">Progress is stored in this browser only. Export a JSON file into the <code>n5-dojo/progress/</code> folder next to this file so git syncs it, then Import on the other device. Import <b>merges</b>: the newer review of each card wins.</p>
     <div class="bar"><button class="btn" data-act="export">Export progress file</button><button class="btn ghost" data-act="copy">Copy as text</button>
       <label class="btn ghost">Import file<input type="file" id="impFile" accept=".json,application/json" hidden></label></div>
     <textarea id="impText" placeholder="…or paste exported JSON here" rows="3"></textarea><button class="btn ghost" data-act="importText">Import pasted text</button>
     <p class="small muted">Last export: ${S.lastExport ? esc(S.lastExport.replace("T", " ").slice(0, 16)) : "never"}</p></section>
-  <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). Watch dictionary (Android app): JMdict © Electronic Dictionary Research and Development Group (EDRDG licence, CC BY-SA 4.0), via scriptin/jmdict-simplified; word splitting by kuromoji.js (Apache-2.0) with the IPADIC dictionary (© NAIST, IPADIC licence). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
+  <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). Watch dictionary (Android app): JMdict © Electronic Dictionary Research and Development Group (EDRDG licence, CC BY-SA 4.0), via scriptin/jmdict-simplified; word splitting by kuromoji.js (Apache-2.0) with the IPADIC dictionary (© NAIST, IPADIC licence). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
   <section class="card"><h2>Danger zone</h2><button class="btn danger" data-act="reset">Reset all progress</button></section>`;
   const f = $("#setForm"); f.retention.addEventListener("input", () => ($("#retv").textContent = Math.round(f.retention.value * 100) + "%"));
   f.addEventListener("submit", e => {
     e.preventDefault(); const fd = new FormData(f);
     if (!fd.get("start") || !fd.get("exam")) return alert("Both dates are required.");
-    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
+    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
     save(); computeUnlocks(); applyTheme(); backfillWriting(); alert("Saved."); render();
   });
+  $("#remT").addEventListener("change", e => { S.settings.remind = e.target.value; save(); scheduleReminder(); });
+  const sf = $("#syncForm"); if (sf) sf.addEventListener("submit", async e => { e.preventDefault(); const t = sf.token.value.trim(); if (!t) return; setSync({ token: t, gist: sf.gist.value.trim() || undefined, auto: true }); await ACTS.syncNow(); });
+  const sa = $("#syncAuto"); if (sa) sa.addEventListener("change", e => { setSync(Object.assign(syncCfg(), { auto: e.target.checked })); });
   $("#impFile").addEventListener("change", e => { const file = e.target.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => doImport(r.result); r.readAsText(file); });
 };
 const exportJSON = () => { S.lastExport = new Date().toISOString(); save(); return JSON.stringify(S); };
@@ -1280,15 +1598,84 @@ ACTS.importText = () => doImport($("#impText").value);
 function doImport(txt) {
   let b; try { b = JSON.parse(txt); } catch { return alert("That isn't valid JSON."); }
   if (!b || typeof b.cards !== "object") return alert("That doesn't look like an N5 Dojo progress file.");
+  const n = mergeState(b, !Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?"));
+  alert(`Imported. ${n} cards updated.`); render();
+}
+/** Merge another device's progress into this one: the newer review of each card wins; logs, tests, tasks, drills and your own cards are combined. */
+function mergeState(b, takeSettings) {
   b = migrate(b); let n = 0;
+  for (const [id, c] of Object.entries(b.custom || {})) if (!S.custom[id]) { S.custom[id] = c; addCustom(c); }
   for (const [id, c] of Object.entries(b.cards)) { const a = S.cards[id]; if (!a || (c.last || 0) > (a.last || 0)) { S.cards[id] = c; n++; } }
-  for (const [d, Lg] of Object.entries(b.log || {})) { const a = S.log[d] || { r: 0, ok: 0, n: 0, sec: 0 }; S.log[d] = { r: Math.max(a.r, Lg.r || 0), ok: Math.max(a.ok, Lg.ok || 0), n: Math.max(a.n, Lg.n || 0), sec: Math.max(a.sec, Lg.sec || 0), dr: Math.max(a.dr || 0, Lg.dr || 0) }; }
+  for (const [d, Lg] of Object.entries(b.log || {})) { const a = S.log[d] || { r: 0, ok: 0, n: 0, sec: 0 }; S.log[d] = Object.assign({}, Lg, a, { r: Math.max(a.r, Lg.r || 0), ok: Math.max(a.ok, Lg.ok || 0), n: Math.max(a.n, Lg.n || 0), sec: Math.max(a.sec, Lg.sec || 0), dr: Math.max(a.dr || 0, Lg.dr || 0) }); }
   const ids = new Set(S.tests.map(t => t.id)); (b.tests || []).forEach(t => { if (!ids.has(t.id)) S.tests.push(t); }); S.tests.sort((x, y) => x.id - y.id);
   for (const [k, v] of Object.entries(b.tasks || {})) if (v) S.tasks[k] = true;
   for (const [k, v] of Object.entries(b.drills || {})) { if (k === "conjOpt") continue; const a = S.drills[k]; if (!a || (v.n || 0) > a.n) S.drills[k] = v; }
   for (const [k, v] of Object.entries(b.read || {})) { const a = S.read[k]; if (!a || v.best > a.best) S.read[k] = v; }
-  if (!Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?")) Object.assign(S.settings, b.settings || {});
-  save(); computeUnlocks(); applyTheme(); alert(`Imported. ${n} cards updated.`); render();
+  for (const [k, v] of Object.entries(b.guide || {})) { const a = S.guide[k]; if (!a || (v.best || 0) > (a.best || 0)) S.guide[k] = v; }
+  for (const [k, v] of Object.entries(b.weak || {})) if (!S.weak[k] || v.length > S.weak[k].length) S.weak[k] = v;
+  if (takeSettings) Object.assign(S.settings, b.settings || {});
+  save(); computeUnlocks(); applyTheme(); return n;
+}
+
+// ---- One-tap sync through a private GitHub Gist (token stays in this browser, never in the progress file) ----
+const SYNC_KEY = "n5dojo.sync", GIST_FILE = "n5-dojo-progress.json";
+const syncCfg = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } };
+const setSync = c => localStorage.setItem(SYNC_KEY, JSON.stringify(c));
+function syncCardHTML() {
+  const c = syncCfg();
+  if (!c.token) return `<p class="small muted">Keep phone and laptop in step with one tap. Progress goes to a <b>secret GitHub Gist</b> in your account. You need a GitHub token with only the <b>gist</b> permission: github.com → Settings → Developer settings → Personal access tokens → Fine-grained → Account permissions → Gists: read and write.</p>
+    <form id="syncForm" class="setform"><label>GitHub token <input name="token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+    <label>Gist ID <span class="small muted">(leave empty on the first device; on the others paste the ID shown after the first sync)</span><input name="gist" autocomplete="off"></label><button class="btn">Connect and sync</button></form>
+    <p class="small muted">The token is stored only in this browser and isn't included in exports.</p>`;
+  return `<p class="small">Connected${c.gist ? ` · Gist ID <code>${esc(c.gist)}</code>` : ""}${c.last ? ` · last sync ${esc(c.last.replace("T", " ").slice(0, 16))}` : ""}</p>
+    <div class="bar"><button class="btn" data-act="syncNow">Sync now</button><label class="chk small"><input type="checkbox" id="syncAuto" ${c.auto ? "checked" : ""}> sync when the app opens and after each session</label><button class="btn ghost sm" data-act="syncOff">Disconnect</button></div><p id="syncMsg" class="small muted"></p>`;
+}
+let SYNCING = null;
+async function gistSync() {
+  const c = syncCfg(); if (!c.token) throw new Error("Not connected.");
+  const H = { Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github+json" }, api = "https://api.github.com/gists";
+  let n = 0;
+  if (c.gist) {
+    const r = await fetch(`${api}/${c.gist}`, { headers: H }); if (!r.ok) throw new Error(r.status === 404 ? "Gist not found: check the ID." : r.status === 401 ? "Token rejected: check it has gist access." : `GitHub error ${r.status}`);
+    const f = (await r.json()).files[GIST_FILE];
+    if (f) { const txt = f.truncated ? await (await fetch(f.raw_url)).text() : f.content; const remote = JSON.parse(txt); if (remote && remote.cards) n = mergeState(remote, false); }
+  }
+  const body = JSON.stringify({ description: "N5 Dojo progress (synced by the app)", files: { [GIST_FILE]: { content: JSON.stringify(S) } }, ...(c.gist ? {} : { public: false }) });
+  const r = await fetch(c.gist ? `${api}/${c.gist}` : api, { method: c.gist ? "PATCH" : "POST", headers: Object.assign({ "Content-Type": "application/json" }, H), body });
+  if (!r.ok) throw new Error(r.status === 401 ? "Token rejected: check it has gist access." : `GitHub error ${r.status}`);
+  const g = await r.json(); setSync(Object.assign(syncCfg(), { gist: g.id, last: new Date().toISOString() })); S.lastExport = new Date().toISOString(); save();
+  return n;
+}
+function autoSync() {
+  const c = syncCfg(); if (!c.token || !c.auto || SYNCING || !navigator.onLine) return;
+  SYNCING = gistSync().then(n => { if (n && !/^#(session|exam|watch|lesson)/.test(location.hash)) render(); }, e => console.warn("sync failed", e.message)).finally(() => (SYNCING = null));
+}
+ACTS.syncNow = async () => {
+  const m = () => $("#syncMsg"); if (m()) m().textContent = "Syncing…";
+  try { const n = await gistSync(); if (location.hash === "#settings") render(); setTimeout(() => { if (m()) m().textContent = `Synced ✓ ${n ? `(${n} cards updated from the other device)` : ""}`; }, 0); }
+  catch (e) { if (location.hash === "#settings") render(); setTimeout(() => { if (m()) m().textContent = "Sync failed: " + e.message; }, 0); }
+};
+ACTS.syncOff = () => { if (confirm("Disconnect sync on this device? Your Gist stays on GitHub.")) { localStorage.removeItem(SYNC_KEY); render(); } };
+
+// ---- Reminders: a repeating calendar event (works when the app is closed) + a notification while it's open ----
+ACTS.remIcs = () => {
+  const t = ($("#remT") || {}).value || S.settings.remind || "19:00"; S.settings.remind = t; save();
+  const [h, m] = t.split(":"), d = addDays(today(), 1).replace(/-/g, ""), stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//N5 Dojo//Reminder//EN", "BEGIN:VEVENT", "UID:n5dojo-daily-reminder", `DTSTAMP:${stamp}`, `DTSTART:${d}T${h}${m}00`, "DURATION:PT30M", "RRULE:FREQ=DAILY",
+    "SUMMARY:日本語: N5 Dojo", "DESCRIPTION:Reviews first\, then one new batch and the drill of the day. Even 5 minutes keeps the streak.", "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0M", "DESCRIPTION:Time for Japanese", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  saveText("n5-dojo-reminder.ics", ics, "text/calendar");
+};
+ACTS.remNote = async () => { if (Notification.permission !== "granted") await Notification.requestPermission(); scheduleReminder(); render(); };
+let remTimer = null;
+function scheduleReminder() {
+  clearTimeout(remTimer); if (!("Notification" in window) || Notification.permission !== "granted" || !S.settings.remind) return;
+  const [h, m] = S.settings.remind.split(":").map(Number), at = new Date(); at.setHours(h, m, 0, 0); const ms = at - Date.now();
+  if (ms < 0 || ms > 864e5) return;
+  remTimer = setTimeout(() => {
+    if (active(S.log[today()])) return; const due = dueIds().length, body = due ? `${due} cards are waiting. Even 5 minutes keeps your streak.` : "Learn something new and keep your streak going.";
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification("日本語の時間です", { body, tag: "n5dojo" }));
+    else new Notification("日本語の時間です", { body, tag: "n5dojo" });
+  }, ms);
 }
 ACTS.reset = () => { if (prompt('Type "reset" to delete all progress in this browser.') === "reset") { localStorage.removeItem(KEY); S = DEFAULTS(); save(); computeUnlocks(); go("#today"); } };
 
@@ -1311,6 +1698,7 @@ const POS_EN = { 名詞: "noun", 動詞: "verb", 形容詞: "i-adjective", 連�
 // Without it (plain browser file) Watch falls back to the JLPT word list.
 let NLP = null;
 const loadNLP = () => NLP || (NLP = new Promise(res => {
+  if (!window.AndroidApp && location.protocol === "file:") return res(null); // a plain file never has the dictionary next to it: don't request it
   const s = document.createElement("script"); s.src = "kuromoji.js"; s.onerror = () => res(null);
   s.onload = () => kuromoji.builder({ dicPath: "dict/" }).build((e, tok) => {
     if (e) return res(null);
@@ -1322,14 +1710,24 @@ const loadNLP = () => NLP || (NLP = new Promise(res => {
   document.head.appendChild(s);
 }));
 
-const WKEY = "n5dojo.watch"; // last episode's subtitles, so reopening the app only needs the video again
-const W = Object.assign({ url: "", name: "", sub: "", jp: [], en: [], off: 0, cur: -1, held: -1, words: [], nlp: null }, (() => { try { return JSON.parse(localStorage.getItem(WKEY)) || {}; } catch { return {}; } })());
-const wSave = () => { try { localStorage.setItem(WKEY, JSON.stringify({ sub: W.sub, jp: W.jp, en: W.en, off: W.off })); } catch { /* quota: subtitles just won't be remembered */ } };
-const WDEF = { rom: true, furi: true, en: "show", auto: false, rate: 1 };
+const WDEF = { rom: true, furi: true, en: "show", auto: false, rate: 1, mode: "video" };
 const WO = () => { const w = (S.settings.watch = S.settings.watch || {}); for (const k in WDEF) if (!(k in w)) w[k] = WDEF[k]; return w; }; // same object every call
+// One session per mode (an episode, a song); each remembers its subtitles/lyrics, so reopening the app only needs the media again.
+const wLoad = key => Object.assign({ url: "", name: "", sub: "", jp: [], en: [], off: 0 }, (() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } })(), { key, cur: -1, held: -1, words: [] });
+const WM = { video: wLoad("n5dojo.watch"), music: wLoad("n5dojo.listen") };
+let W = WM[WO().mode] || WM.video, WNLP = null;
+const wSave = () => { try { localStorage.setItem(W.key, JSON.stringify({ sub: W.sub, jp: W.jp, en: W.en, off: W.off })); } catch { /* quota: subtitles just won't be remembered */ } };
+const wMusic = () => W === WM.music;
+const wTimed = (c = W.jp) => c.length > 0 && c.every(x => x.s != null); // plain lyrics have no timings until tapped along
+const wNextSync = () => W.jp.findIndex(x => x.s == null);
+function saveText(name, text, type = "text/plain") {
+  if (window.AndroidApp) return AndroidApp.saveFile(name, text); // WebView ignores downloads
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 
 function wWords(text) {
-  if (W.nlp) return SUBS.group(W.nlp.tok.tokenize(text));
+  if (WNLP) return SUBS.group(WNLP.tok.tokenize(text));
   return SUBS.segment(text, wLook).map(x => { // fallback: greedy match against the JLPT list
     const p = x.it && x.it.p, r = x.it ? (p ? x.t : x.it.r.replace(/[～〜]/g, "")) : HAS_KANJI.test(x.t) ? "" : x.t;
     return { t: x.t, r, rom: p ? PARTICLES[p][0] : r && IME.toRomaji(r), pos: p ? "助詞" : x.it ? "名詞" : x.jp ? "?" : "記号", bases: x.it && !p ? [x.it.w] : [], notes: [] };
@@ -1349,22 +1747,26 @@ function wTok(w, li, wi) {
   return `<span class="tok w-${POS_CLS[w.pos] || "x"}${known ? " known" : ""}" data-w="${li}.${wi}"><small class="rom">${esc(w.rom) || "&nbsp;"}</small><span class="jw">${furiHTML(w.t, w.r)}</span></span>`;
 }
 function wLines() {
-  const en = SUBS.align(W.jp, W.en), box = $("#wlines"); W.cur = -1;
-  W.words = W.jp.map(c => wWords(c.t));
-  box.innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><div class="toks jp">${W.words[i].map((w, j) => wTok(w, i, j)).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
-    || `<div class="wempty"><b>How it works</b><ol><li>Get <b>Japanese</b> subtitles for your episode: an .srt or .ass file (search "&lt;anime&gt; japanese subtitles", e.g. Jimaku or Kitsunekko).</li><li>Pick the video and the subtitle file above. English subtitles are optional.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`;
+  const box = $("#wlines"); W.cur = -1;
+  const en = wTimed() && wTimed(W.en) ? SUBS.align(W.jp, W.en) : W.jp.map((_, i) => (W.en[i] ? W.en[i].t : "")); // untimed translations pair line by line
+  W.words = W.jp.map(c => wWords(c.t)); W.enA = en;
+  box.innerHTML = W.jp.map((c, i) => `<div class="wl" data-i="${i}"><button class="wstar ${S.custom[wLineId(i)] ? "on" : ""}" data-save="${i}" aria-label="Save this line as a card" title="Save as a card">${S.custom[wLineId(i)] ? "★" : "☆"}</button><div class="toks jp">${W.words[i].map((w, j) => wTok(w, i, j)).join("")}</div>${en[i] ? `<div class="en">${esc(en[i])}</div>` : ""}</div>`).join("")
+    || (wMusic()
+      ? `<div class="wempty"><b>How it works</b><ol><li>Pick a song (mp3, m4a, flac…) from your phone.</li><li>Add the <b>Japanese lyrics</b>. A synced .lrc file plays along by itself (search "&lt;song&gt; lrc", e.g. lrclib.net). Plain lyrics work too: pick a .txt file or paste them, then tap along once to time them.</li><li>An English translation is optional: .lrc, or plain text with one line per Japanese line.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`
+      : `<div class="wempty"><b>How it works</b><ol><li>Get <b>Japanese</b> subtitles for your episode: an .srt or .ass file (search "&lt;anime&gt; japanese subtitles", e.g. Jimaku or Kitsunekko).</li><li>Pick the video and the subtitle file above. English subtitles are optional.</li><li>Tap a line to replay it. Tap a word for its meaning, dictionary form and grammar.</li></ol></div>`);
 }
 function wOpts() {
   const o = WO(), box = $("#wlines"); if (!box) return;
   box.classList.toggle("no-rom", !o.rom); box.classList.toggle("no-furi", !o.furi); box.classList.toggle("en-blur", o.en === "blur"); box.classList.toggle("en-hide", o.en === "hide");
   $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); });
   $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
-  $('[data-wc="rate"]').textContent = o.rate + "×";
+  $$("[data-wr]").forEach(b => b.classList.toggle("on", +b.dataset.wr === o.rate));
+  $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×";
   $("#woff").textContent = (W.off > 0 ? "+" : "") + W.off.toFixed(2) + "s";
   const v = $("#wvid"); if (v) v.playbackRate = o.rate;
 }
 function wSheet(w) {
-  const sh = $("#wsheet"), v = wVocab(w), n = W.nlp, part = /助/.test(w.pos) && PARTICLES[w.t];
+  const sh = $("#wsheet"), v = wVocab(w), n = WNLP, part = /助/.test(w.pos) && PARTICLES[w.t];
   const ents = n && !part ? [...new Set(w.bases.flatMap(b => n.idx.get(b) || []))].slice(0, 3).map(i => n.jm.words[i]) : [];
   const tag = c => (n.jm.tags[c] || c).replace(/ \(.*\)$/, "");
   const head = ents[0] ? (ents[0][0][0] || ents[0][1][0]) : v ? v.w : w.bases[0];
@@ -1381,40 +1783,69 @@ function wSheet(w) {
   sh.classList.add("open"); sh.scrollTop = 0; W.sel = w;
 }
 ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); };
+// Save a subtitle/lyric line as your own sentence card (with readings from the word splitter and the aligned English)
+const wLineId = i => "s:" + hashId(W.jp[i] ? W.jp[i].t : "");
+const mmss = t => `${Math.floor(t / 60)}:${z2(Math.floor(t % 60))}`;
+function wSaveLine(i) {
+  const c = W.jp[i]; if (!c) return; const id = wLineId(i);
+  if (S.custom[id]) { if (confirm("Remove this line from your cards?")) deleteCustom(id); }
+  else {
+    const words = W.words[i] || [], name = (W.name || W.sub || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, "");
+    saveCustom({ id, w: c.t, r: words.map(x => (x.r || (HAS_KANJI.test(x.t) ? "" : x.t))).join("") || c.t, fu: words.map(x => [x.t, x.r || ""]), e: (W.enA || [])[i] || "", deck: `${wMusic() ? "Music" : "Watch"}: ${name}`, src: `${name}${c.s != null ? " · " + mmss(c.s) : ""}`, added: today() });
+  }
+  const b = $(`.wstar[data-save="${i}"]`); if (b) { const on = !!S.custom[id]; b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; }
+}
 ACTS.wclose = () => $("#wsheet").classList.remove("open");
 
 VIEWS.watch = () => {
-  const o = WO();
+  const o = WO(), mu = wMusic(), subs = mu ? ".lrc,.txt,.srt,.vtt,.ass,.ssa" : ".srt,.vtt,.ass,.ssa,.lrc", ck = b => (b ? "✓ " : "");
+  const syncing = W.jp.length > 0 && !wTimed();
   app().innerHTML = `<section class="card wcard">
-    <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${W.url ? "✓ " : ""}Video<input type="file" id="wfv" accept="video/*,.mkv" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${W.jp.length ? "✓ " : ""}Japanese subs<input type="file" id="wfj" accept=".srt,.vtt,.ass,.ssa" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${W.en.length ? "✓ " : ""}English subs<input type="file" id="wfe" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+    <div class="wmode" role="tablist"><button class="pill sm tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video + subtitles</button><button class="pill sm tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music + lyrics</button></div>
+    <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${ck(W.url)}${mu ? "Song" : "Video"}<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${ck(W.jp.length)}Japanese ${mu ? "lyrics" : "subs"}<input type="file" id="wfj" accept="${subs}" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${ck(W.en.length)}English ${mu ? "translation" : "subs"}<input type="file" id="wfe" accept="${subs}" hidden></label>
     <span class="small muted" id="wstat"></span></div>
-    <video id="wvid" class="wvid" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+    ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
+      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : ""}
+    <video id="wvid" class="wvid ${mu ? "audio" : ""}" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+    ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
+      <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
     <div class="wctl"><button class="btn ghost sm" data-wc="prev" aria-label="Previous line">‹ Prev</button><button class="btn sm" data-wc="replay" aria-label="Replay line">↻ Replay</button><button class="btn ghost sm" data-wc="next" aria-label="Next line">Next ›</button>
-      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button></div>
+      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button><button class="btn ghost sm" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both">🎙 Shadow</button></div>
     <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button>
-      <details class="wmore"><summary class="pill sm">Speed &amp; sync</summary><span class="wsync">Speed <button class="pill sm" data-wc="rate">1×</button></span>
-      <span class="wsync">Subtitle timing <button class="pill sm" data-wc="early" aria-label="Show subtitles earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show subtitles later">+</button></span></details></div>
+      <details class="wmore"><summary class="pill sm">Sync</summary>
+      <span class="wsync">${mu ? "Lyrics" : "Subtitle"} timing <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
+      ${wTimed() ? `<span class="wsync"><button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}</span>` : ""}</details></div>
+    <div class="wctl small wspeed"><span class="muted">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}
+      <input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
     <div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
-  const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the video again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
+  const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
   const fit = () => { box.style.height = Math.max(240, innerHeight - box.getBoundingClientRect().top - window.scrollY - 10) + "px"; };
-  const readSubs = (inp, key) => inp.addEventListener("change", async () => {
-    const f = inp.files[0]; if (!f) return; W[key] = SUBS.parse(await f.text());
-    if (!W[key].length) return alert("No subtitle lines found in that file. Use .srt, .vtt or .ass.");
-    if (key === "jp") { W.sub = f.name; W.off = 0; }
+  const useText = (txt, key, name) => {
+    let cues = SUBS.parse(txt); // timed: .srt/.vtt/.ass/.lrc
+    if (!cues.length && (mu || /\.(txt|lrc)$/i.test(name))) cues = SUBS.plain(txt); // plain lyrics: timed later by tapping along
+    if (!cues.length) return alert(mu ? "No lyrics found. Use .lrc, plain text, .srt or .ass." : "No subtitle lines found in that file. Use .srt, .vtt or .ass.");
+    W[key] = cues;
+    if (key === "jp") { W.sub = name; W.off = 0; }
     wSave(); VIEWS.watch();
-  });
+  };
+  const readSubs = (inp, key) => inp.addEventListener("change", async () => { const f = inp.files[0]; if (f) useText(await f.text(), key, f.name); });
   readSubs($("#wfj"), "jp"); readSubs($("#wfe"), "en");
+  $$(".wcard [data-wp]").forEach(b => b.addEventListener("click", () => { const t = $("#wptxt").value; if (t.trim()) useText(t, b.dataset.wp, "Pasted lyrics"); }));
+  $$(".wcard [data-wm]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.wm === o.mode) return;
+    v.pause(); ACTS.wclose(); o.mode = b.dataset.wm; W = WM[o.mode]; save(); VIEWS.watch(); // each mode keeps its own media and lyrics
+  }));
   $("#wfv").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (W.url) URL.revokeObjectURL(W.url); W.url = URL.createObjectURL(f); W.name = f.name; VIEWS.watch(); });
-  v.addEventListener("error", () => { if (W.url) stat("This video format can't play here. Try .mp4 or .webm."); });
+  v.addEventListener("error", () => { if (W.url) stat(mu ? "This audio format can't play here. Try .mp3 or .m4a." : "This video format can't play here. Try .mp4 or .webm."); });
   v.addEventListener("loadedmetadata", fit);
 
-  const cueAt = t => { let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) if (t < W.jp[k].e + W.off) i = k; return i; };
-  const lastStarted = t => { let i = 0; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) i = k; return i; };
-  const seek = i => { if (!W.jp[i] || !W.url) return; W.held = -1; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
+  const cueAt = t => { if (syncing) return wNextSync(); let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) if (t < W.jp[k].e + W.off) i = k; return i; };
+  const lastStarted = t => { let i = 0; if (syncing) return Math.max(0, wNextSync() - 1); for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) i = k; return i; };
+  const seek = i => { if (!W.jp[i] || W.jp[i].s == null || !W.url) return; W.held = -1; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
   const update = () => {
     const t = v.currentTime, i = cueAt(t);
-    if (WO().auto && W.cur >= 0 && W.held !== W.cur && !v.paused && t >= W.jp[W.cur].e + W.off - 0.08) { v.pause(); W.held = W.cur; }
+    if (WO().auto && !syncing && W.cur >= 0 && W.held !== W.cur && !v.paused && t >= W.jp[W.cur].e + W.off - 0.08) { v.pause(); W.held = W.cur; }
     if (i === W.cur) return; W.cur = i;
     $$(".wl.on", box).forEach(e => e.classList.remove("on"));
     const el = i >= 0 && box.querySelector(`[data-i="${i}"]`);
@@ -1428,27 +1859,69 @@ VIEWS.watch = () => {
     if (c === "replay") seek(i);
     if (c === "prev") seek(Math.max(0, i - 1));
     if (c === "next") seek(Math.min(W.jp.length - 1, W.cur >= 0 || !W.jp.length || W.jp[i].s + W.off > t ? i + 1 : i));
-    if (c === "rate") { const R = [1, 0.85, 0.7, 0.5]; o.rate = R[(R.indexOf(o.rate) + 1) % R.length]; save(); }
     if (c === "early" || c === "late") { W.off = Math.round((W.off + (c === "late" ? 0.25 : -0.25)) * 100) / 100; wSave(); W.cur = -2; update(); }
+    if (c === "shadow") shadow(i);
     wOpts();
   }));
+  // Speed: presets or the slider (0.25×–2×), remembered across videos and songs; the browser keeps the pitch natural.
+  const setRate = r => { o.rate = Math.min(2, Math.max(0.25, Math.round(r * 100) / 100)); save(); wOpts(); };
+  $$(".wcard [data-wr]").forEach(b => b.addEventListener("click", () => setRate(+b.dataset.wr)));
+  $("#wrate").addEventListener("input", e => setRate(+e.target.value));
+  v.addEventListener("loadedmetadata", () => { v.playbackRate = o.rate; }); // a new source resets the rate
   $$(".wcard [data-wo]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
     save(); wOpts();
   }));
+  // Tap-along timing for plain lyrics: each tap stamps the highlighted line's start (and the previous line's end).
+  const syncUI = () => { const k = wNextSync(), n = $("#wsn"); if (n) n.textContent = `${Math.max(0, k)}/${W.jp.length}`; W.cur = -2; update(); };
+  $$(".wcard [data-ws]").forEach(b => b.addEventListener("click", () => {
+    const c = b.dataset.ws, k = wNextSync(), t = Math.round((v.currentTime - W.off) * 1000) / 1000;
+    if (c === "mark") {
+      if (!W.url) return alert(`Pick the ${mu ? "song" : "video"} first, then play it and tap along.`);
+      if (v.paused) { v.play(); return; } // first tap just starts playback
+      if (k > 0 && t <= W.jp[k - 1].s) return; // can't start before the previous line
+      W.jp[k].s = t; if (k > 0) W.jp[k - 1].e = t;
+      if (k === W.jp.length - 1) { W.jp[k].e = Math.round(Math.min(isFinite(v.duration) ? v.duration - W.off : Infinity, t + 8) * 1000) / 1000; wSave(); return VIEWS.watch(); } // last line: done
+      wSave(); syncUI();
+    }
+    if (c === "undo" && k !== 0) {
+      const i = (k < 0 ? W.jp.length : k) - 1, back = W.jp[i].s;
+      W.jp[i].s = W.jp[i].e = null; if (i > 0) W.jp[i - 1].e = null;
+      wSave(); if (W.url) v.currentTime = Math.max(0, back + W.off - 2); syncUI();
+    }
+    if (c === "redo" && confirm("Clear the timings and time the lines again by tapping along?")) { W.jp.forEach(x => (x.s = x.e = null)); W.off = 0; wSave(); v.pause(); v.currentTime = 0; VIEWS.watch(); }
+    if (c === "lrc") saveText((W.sub || W.name || "lyrics").replace(/\.[^.]+$/, "") + ".lrc", SUBS.toLRC(W.jp.map(x => ({ ...x, s: Math.max(0, x.s + W.off), e: Math.max(0, x.e + W.off) }))));
+  }));
+  // Shadowing: hear the line, then say it while it records, then hear yourself and the original again
+  const shadow = async i => {
+    const cue = W.jp[i]; if (!cue || cue.s == null || !W.url) return alert(`Pick the ${mu ? "song" : "video"} and timed ${mu ? "lyrics" : "subtitles"} first.`);
+    const dur = Math.max(1, (cue.e - cue.s) / (v.playbackRate || 1)); W.held = i;
+    stat("Listen…"); v.currentTime = cue.s + W.off + 0.01; await v.play();
+    await new Promise(r => setTimeout(r, dur * 1000)); v.pause();
+    try { stat("● Your turn: say the line"); const clip = await recordClip(dur * 1000 + 1200); stat("You:"); const a = new Audio(clip); await a.play(); a.onended = () => { stat("Original:"); seek(i); setTimeout(() => { if (W.cur === i) v.pause(); stat(); }, dur * 1000 + 300); }; }
+    catch (err) { stat(err.message || "Microphone blocked: allow it in site settings."); }
+  };
   box.addEventListener("click", e => {
+    const sv = e.target.closest("[data-save]"); if (sv) { wSaveLine(+sv.dataset.save); return; }
     const tk = e.target.closest("[data-w]");
     if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }
     const en = e.target.closest(".en-blur .en"); if (en) { en.classList.toggle("rev"); return; }
     const l = e.target.closest(".wl"); if (l) { ACTS.wclose(); seek(+l.dataset.i); }
   });
 
-  wLines(); wOpts(); stat(); fit();
-  if (!W.nlp) {
+  wLines(); wOpts(); stat(); fit(); if (syncing) syncUI();
+  if (!WNLP) {
     stat("Loading dictionary…");
-    loadNLP().then(n => { if (!$("#wlines")) return; W.nlp = n; stat(); if (n) wLines(); wOpts(); });
+    loadNLP().then(n => { if (!$("#wlines")) return; WNLP = n; stat(); if (n) { wLines(); if (syncing) syncUI(); } wOpts(); });
   }
 };
 
 // ---------- boot ----------
+// Installable app (manifest + offline cache) only when served over http(s); a file:// page can't use either
+if (/^https?:/.test(location.protocol)) {
+  const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest"; document.head.appendChild(l);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
+}
 render();
+scheduleReminder();
+autoSync();

@@ -1,0 +1,18 @@
+{
+ "name": "N5 Dojo",
+ "short_name": "N5 Dojo",
+ "description": "Offline JLPT trainer: kana, vocab, kanji, grammar, drills and mocks.",
+ "start_url": "n5-dojo.html#today",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f6f5f1",
+ "theme_color": "#b33a2f",
+ "icons": [
+  {
+   "src": "n5-dojo-icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any maskable"
+  }
+ ]
+}

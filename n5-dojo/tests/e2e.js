@@ -67,7 +67,11 @@ const errs = [];
   if (!(await p.textContent("#app h2")).includes("Session done")) throw new Error("kana session did not finish");
   log("kana lesson, stroke animation, writing pad, typed review OK");
 
-  // 3. learn vocab / kanji / grammar
+  // 3. learn vocab / kanji / grammar (hidden behind "learn ahead anyway" during the kana weeks)
+  await go("#today");
+  if (await p.$("[data-act=learn][data-type=vocab]")) throw new Error("vocab 'learn ahead' should be hidden during the kana weeks");
+  if (!(await p.$(".next .btn"))) throw new Error("Today should show a Continue button");
+  await p.click("[data-act=showAhead]");
   for (const t of ["vocab", "kanji", "grammar"]) {
     await go("#today"); await p.click(`[data-act=learn][data-type=${t}]`); await p.waitForSelector("[data-act=lessonDone]"); await p.click("[data-act=lessonDone]");
     for (let i = 0; i < 20; i++) {
@@ -197,6 +201,78 @@ const errs = [];
   await p2.goto(URL + "#settings"); await p2.evaluate(() => { localStorage.clear(); });
   const n = await p.evaluate(() => Object.keys(S.cards).length);
   log(`export OK (${Object.keys(exp.cards).length} cards, ${exp.tests.length} tests); in-page cards ${n}`);
+
+  // 8b. Watch → Music: song + pasted plain lyrics, tap-along timing, English by line, .lrc export, modes kept apart
+  const wav = (() => { const sr = 8000, n = sr * 20, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); return b; })();
+  await go("#watch"); await p.click("[data-wm=music]");
+  if (!(await p.$(".wvid.audio"))) throw new Error("music mode should use the audio player");
+  await p.setInputFiles("#wfv", { name: "song.wav", mimeType: "audio/wav", buffer: wav });
+  await p.click(".wpaste summary"); await p.fill("#wptxt", "[Verse]\n君の名は\n\n空を見る\n終わり"); await p.click("[data-wp=jp]");
+  if ((await p.$$(".wl")).length !== 3 || !(await p.$(".wtap"))) throw new Error("plain lyrics should load untimed with the tap-along bar");
+  await p.setInputFiles("#wfe", { name: "en.txt", mimeType: "text/plain", buffer: Buffer.from("Your name\nLook at the sky\nThe end\n") });
+  await p.waitForFunction(() => document.querySelectorAll(".wl .en").length === 3, null, { timeout: 5000 }).catch(() => {}); // the file is read asynchronously
+  if ((await p.$$eval(".wl .en", e => e.map(x => x.textContent))).join("|") !== "Your name|Look at the sky|The end") throw new Error("untimed English should pair line by line");
+  const tap = async () => { await p.click("[data-ws=mark]"); await p.waitForTimeout(350); };
+  await tap(); await tap(); await tap(); // play, line 1, line 2
+  if ((await p.textContent("#wsn")) !== "2/3") throw new Error("tap counter");
+  await p.click("[data-ws=undo]"); await p.waitForTimeout(900); // undo rewinds 2 s (to 0 here): let playback pass line 1's start before tapping again
+  if ((await p.textContent("#wsn")) !== "1/3") throw new Error("undo");
+  await tap(); await tap();
+  if (await p.$(".wtap")) throw new Error("tap-along should finish after the last line");
+  const lyr = await ev(() => W.jp.map(x => [x.s, x.e]));
+  if (!lyr.every(([a, z], i) => a != null && z > a && (!i || a >= lyr[i - 1][1]))) throw new Error("bad timings " + JSON.stringify(lyr));
+  await p.click(".wmore summary");
+  const [lrcDl] = await Promise.all([p.waitForEvent("download"), p.click("[data-ws=lrc]")]);
+  const lrcTxt = fs.readFileSync(await lrcDl.path(), "utf8");
+  if (!/^\[00:\d\d\.\d\d\]君の名は\n/.test(lrcTxt) || lrcDl.suggestedFilename() !== "Pasted lyrics.lrc") throw new Error("lrc export: " + lrcTxt);
+  await p.click("[data-wr='0.75']");
+  if ((await ev(() => [$("#wvid").playbackRate, S.settings.watch.rate].join())) !== "0.75,0.75") throw new Error("speed preset");
+  await p.fill("#wrate", "1.6");
+  if ((await ev(() => $("#wvid").playbackRate)) !== 1.6 || (await p.textContent("#wrv")) !== "1.6×") throw new Error("speed slider");
+  await shot("17b-watch-music");
+  await p.click("[data-wm=video]"); if ((await p.$$(".wl")).length || (await p.$(".wvid.audio"))) throw new Error("video mode should keep its own session");
+  await p.click("[data-wm=music]"); if ((await p.$$(".wl")).length !== 3) throw new Error("music session lost after switching modes");
+  log("Watch → Music: pasted lyrics timed by tapping (with undo), English by line, .lrc export, speed presets + slider, modes kept apart");
+
+  // 8c. v5: phone tab bar + More, My cards, saved Watch lines, weak spots, stats, exam format, reminders, merge of custom cards
+  await go("#today");
+  if (!(await p.isVisible("nav a.more")) || (await p.isVisible('nav a[href="#stats"]'))) throw new Error("phone layout: More tab visible, Stats inside More");
+  await p.click("nav a.more"); await p.waitForSelector(".mtile"); if ((await p.$$(".mtile")).length < 6) throw new Error("More tiles");
+  if (!(await ev(() => document.querySelector("nav a.more").classList.contains("on")))) throw new Error("More tab should be highlighted");
+  await shot("19-more");
+  await p.click('.mtile[href="#mine"]'); await p.fill("[name=w]", "大丈夫"); await p.fill("[name=r]", "daijoubu"); await p.fill("[name=e]", "it's okay"); await p.fill("[name=deck]", "Class"); await p.click("#mineForm button");
+  const cid = await ev(() => Object.keys(S.custom).find(k => S.custom[k].w === "大丈夫"));
+  if (!cid || (await ev(id => S.custom[id].r, cid)) !== "だいじょうぶ" || !(await ev(id => !!S.cards[id] && ITEMS[id].type === "custom", cid))) throw new Error("custom card not created " + cid);
+  await shot("20-my-cards");
+  await go("#watch"); await p.click(".wstar[data-save='0']");
+  const sid = await ev(() => Object.keys(S.custom).find(k => k.startsWith("s:")));
+  if (!sid || !(await ev(id => S.custom[id].deck.startsWith("Music:") && S.custom[id].fu.length > 0 && S.custom[id].e === "Your name", sid))) throw new Error("saving a lyric line as a card " + JSON.stringify(await ev(id => S.custom[id], sid)));
+  await go("#mine"); await p.click("[data-act=reviewIds]");
+  for (let i = 0; i < 6; i++) { const it = await ev(() => SES && SES.q.length ? ITEMS[SES.q[0]] : null); if (!it) break; if (it.type !== "custom") throw new Error("deck review should only have my cards"); await p.click("[data-act=flip]"); if (i === 0) await shot("21-custom-review"); await p.click('[data-act=grade][data-g="3"]'); }
+  if (!(await p.textContent("#app h2")).includes("Session done")) throw new Error("custom review did not finish");
+  // weak spots → focused drills and the drill of the day
+  await ev(() => { S.weak = { "conj:te": "0010010011", "kana:ね": "0101100" }; save(); });
+  await go("#today"); if (!(await p.textContent(".card.plan")).includes("weak spot")) throw new Error("drill of the day should pick a weak spot");
+  await go("#drills/conj/te"); if ((await ev(() => DR.focus + ":" + DR.f)) !== "te:te") throw new Error("conj focus");
+  await go("#drills/kana/" + encodeURIComponent("ね")); if (!(await ev(() => DR.focus === "ね" && DR.mode === "mc"))) throw new Error("kana focus");
+  await p.click(`.opt[data-o="${await ev(() => DR.ans)}"]`); if (!(await ev(() => S.weak["kana:" + DR.ch]))) throw new Error("kana answers should be tagged");
+  await go("#drills/say"); if (!(await p.$(".huge2"))) throw new Error("say drill"); await shot("22-say");
+  await go("#stats"); for (const h of ["This week", "Weak spots", "Coming up"]) if (!(await p.textContent("#app")).includes(h)) throw new Error("stats missing " + h);
+  await shot("23-stats");
+  await go("#test"); await p.click("details.fold summary"); if (!(await p.textContent("details.fold")).includes("Scores are scaled")) throw new Error("exam format");
+  if (!(await ev(() => examFormatHTML(5))).includes("文の組み立て")) throw new Error("N5 exam parts");
+  await go("#settings"); const [ics] = await Promise.all([p.waitForEvent("download"), p.click("[data-act=remIcs]")]);
+  const icsTxt = fs.readFileSync(await ics.path(), "utf8"); if (!/RRULE:FREQ=DAILY/.test(icsTxt) || !/BEGIN:VALARM/.test(icsTxt)) throw new Error("reminder .ics");
+  if (!(await p.$("#syncForm"))) throw new Error("sync form");
+  // pitch accent + verb forms on a word lesson
+  await ev(() => { LESSON = ["v:食べる|たべる"]; go("#lesson"); }); await p.waitForSelector("#app .pitch");
+  const lw = await p.textContent("#app .winfo");
+  if (!lw || !lw.includes("たべて")) throw new Error("pitch / verb forms on the lesson: " + lw);
+  // import merges custom cards into a fresh browser
+  const full = await ev(() => JSON.stringify(S));
+  await p2.goto(URL + "#settings"); await p2.fill("#impText", full); await p2.click("[data-act=importText]");
+  if (!(await p2.evaluate(id => !!S.custom[id] && ITEMS[id] && ITEMS[id].type === "custom", cid))) throw new Error("import should bring custom cards");
+  log("v5: More tab, My cards + deck review, saved lyric line, weak-spot focus drills, Say it, stats, exam format, reminder .ics, pitch + verb forms, custom-card import");
 
   // 9. desktop screenshots
   const d = await b.newPage({ viewport: { width: 1200, height: 900 } }); await d.addInitScript(fakeVoice);

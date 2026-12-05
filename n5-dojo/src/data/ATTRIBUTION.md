@@ -12,6 +12,7 @@ tags: [reference, japanese]
 - `../../jlpt_vocab.csv` (vocabulary) was already in the vault before this app was built.
 - `examples.json`, `sentences.json`, `freq.json`: derived from **Tatoeba** sentences (Tatoeba.org contributors, CC BY 2.0 FR; some CC0), via the everyday-ranked packs in [TheSunphis/Tatoeba-Rework](https://github.com/TheSunphis/Tatoeba-Rework). Rebuilt with `python3 n5-dojo/fetch_sentences.py`.
 - `parts.json`: kanji component structure from KanjiVG (CC BY-SA 3.0).
+- `pitch.json`: pitch accents from **Kanjium** by mifunetoshiro ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), filtered to the JLPT word list. Rebuilt with `python3 n5-dojo/fetch_pitch.py`. This derived file is shared under the same licence.
 - FSRS-6 default weights come from open-spaced-repetition/py-fsrs (MIT).
 - Watch dictionary (built by `n5-dojo/dict_build.py` into `dist/dict/`, shipped only in the Android app):
   - `jmdict.json`: trimmed from **JMdict** (© Electronic Dictionary Research and Development Group, [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0) via [scriptin/jmdict-simplified](https://github.com/scriptin/jmdict-simplified). The trimmed file is shared under the same licence.

@@ -146,6 +146,36 @@ const GUIDE = [
 <li><b>Read real sentences early.</b> Drills → Sentences gives you thousands of real example sentences that use only the kanji you know, with furigana on tap.</li>
 <li><b>Don't over-perfect kana.</b> 90% recognition is enough to start words; speed comes from reading.</li>
 <li><b>Mock tests are for learning.</b> Every wrong answer goes back into your reviews.</li></ul>` },
+{ id: "confusables", lv: 5, t: "14 · Easily confused pairs", body: `
+<p>Most N5 grammar mistakes come from a handful of pairs. Learn the rule of thumb for each, then read the examples aloud.</p>
+<h3>は vs が</h3>
+<table class="vt"><tr><th>Use</th><th>When</th><th>Example</th></tr>
+<tr><td class="jp">は</td><td>the topic: "as for X…", or a contrast</td><td class="jp">田中さん<b>は</b> 学生です。/ 肉<b>は</b> 食べますが、魚<b>は</b> 食べません。</td></tr>
+<tr><td class="jp">が</td><td>new information, answering a question word, after だれ/なに/どこ</td><td class="jp">だれ<b>が</b> 来ましたか。— 田中さん<b>が</b> 来ました。</td></tr>
+<tr><td class="jp">が</td><td>the subject inside a description of a noun</td><td class="jp">母<b>が</b> 作った ケーキ (the cake my mother made)</td></tr></table>
+<h3>を vs が with "liking" words</h3>
+<p>すき, きらい, じょうず, へた, わかる, できる, ほしい take <b>が</b>, not を: <span class="jp">ねこ<b>が</b> すきです。日本語<b>が</b> わかります。</span> Saying ねこをすきです is the most common beginner slip.</p>
+<h3>に vs で for places</h3>
+<p><b>に</b> = where something <i>is</i> or where you <i>go</i>: <span class="jp">としょかん<b>に</b> います。</span> <b>で</b> = where something <i>happens</i>: <span class="jp">としょかん<b>で</b> べんきょうします。</span></p>
+<h3>に vs へ for destinations</h3>
+<p>Both work with 行く・来る・かえる: <span class="jp">日本<b>に</b>/<b>へ</b> 行きます。</span> へ stresses the direction, に the arrival point. Only に works for a purpose: <span class="jp">かいもの<b>に</b> 行きます</span> (go shopping).</p>
+<h3>Time: に or nothing?</h3>
+<p>Clock times, dates and days take に: <span class="jp">七時<b>に</b>、月曜日<b>に</b></span>. Words relative to now take nothing: <span class="jp">きょう、あした、まいにち、らいしゅう</span>.</p>
+<h3>ある vs いる</h3>
+<p><b>いる</b> for people and animals (things that move by themselves), <b>ある</b> for objects, plants and events: <span class="jp">こうえんに いぬが <b>います</b>。つくえの 上に 本が <b>あります</b>。</span></p>
+<h3>もう vs まだ</h3>
+<p><span class="jp"><b>もう</b> 食べました</span> = already ate. <span class="jp"><b>まだ</b> 食べて いません</span> = haven't eaten yet. Short answer: <span class="jp">いいえ、まだです。</span></p>
+<h3>～たい vs ほしい</h3>
+<p>～たい is for <i>actions</i> you want to do: <span class="jp">水が 飲み<b>たい</b>です。</span> ほしい is for <i>things</i> you want: <span class="jp">水が <b>ほしい</b>です。</span> Both describe only your own wishes (or ask about the listener's).</p>
+<h3>あげる vs もらう (and くれる)</h3>
+<p><b>あげる</b>: give, away from me: <span class="jp">友だちに 本を <b>あげました</b>。</span> <b>もらう</b>: receive, from someone (に or から): <span class="jp">友だち<b>に</b> 本を <b>もらいました</b>。</span> <b>くれる</b> (N4): someone gives <i>to me</i>: <span class="jp">友だちが 本を <b>くれました</b>。</span></p>
+<h3>い-adjective vs な-adjective negatives</h3>
+<p>い-adjectives: drop い + くない: <span class="jp">たかい → たか<b>くない</b></span>. な-adjectives: + じゃない: <span class="jp">しずか → しずか<b>じゃない</b></span>. Trap: <span class="jp">きれい</span> and <span class="jp">きらい</span> end in い but are な-adjectives, so it's <span class="jp">きれい<b>じゃない</b></span>.</p>
+<h3>これ vs この</h3>
+<p><span class="jp">これ・それ・あれ</span> stand alone: <span class="jp"><b>これ</b>は 本です。</span> <span class="jp">この・その・あの</span> need a noun after them: <span class="jp"><b>この</b> 本は 高いです。</span></p>`,
+  check: [["ねこ＿ すきです. Which particle?", "が", "を", "で", "に"], ["としょかん＿ べんきょうします. Which particle?", "で", "に", "を", "へ"],
+    ["ともだち＿ 本を もらいました (I got a book from a friend).", "に", "を", "で", "が"], ["A: もう ひるごはんを 食べましたか。B: いいえ、＿ 食べて いません。", "まだ", "もう", "よく", "また"],
+    ["How do you say 'It isn\'t pretty'?", "きれいじゃないです", "きれくないです", "きれいくないです", "きれいないです"], ["＿ 本は だれのですか。", "この", "これ", "ここ", "こう"], ["こうえんに いぬが ＿。", "います", "あります", "いきます", "です"]] },
 { id: "plain-uses", lv: 4, t: "N4 · 1 · The plain form everywhere", body: `
 <p>At N4 the plain form becomes the backbone. Learn to recognise it inside sentences:</p>
 <ul><li><b>Noun-modifying clauses:</b> [plain clause] + noun: 日本で 買った カメラ (the camera I bought in Japan), 話している 人.</li>
