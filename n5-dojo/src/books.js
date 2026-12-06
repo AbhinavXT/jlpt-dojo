@@ -70,14 +70,14 @@ VIEWS.book = async id => {
   if (a && audio) { const u = URL.createObjectURL(audio); BK_URLS.push(u); a.src = u; a.playbackRate = S.settings.bkRate || 1; }
   const pageAt = t => { let p = 0; (b.times || []).forEach((s, i) => { if (t + 0.05 >= s) p = i; }); return p; };
   const endOf = p => (b.times[p + 1] != null ? b.times[p + 1] : Infinity);
-  let words = [];
+  let words = [], bsents = [];
   const show = async p => {
     BK.page = Math.max(0, Math.min(b.pages - 1, p)); $("#bkp").textContent = `Page ${BK.page + 1} / ${b.pages}`;
     if (!BK.imgs[BK.page]) { const blob = await clipGet(`${id}:p${BK.page}`); if (blob) { BK.imgs[BK.page] = URL.createObjectURL(blob); BK_URLS.push(BK.imgs[BK.page]); } }
     if (img) img.src = BK.imgs[BK.page] || "";
     const t = b.text[BK.page] || "", box = $("#bktext"); if (!box) return;
     if (!t) { box.innerHTML = ""; return; }
-    const sents = rdSplit(t).flat(); words = sents.map(x => wWords(x)); const st = kwStats(words), known = knownSets().kanji;
+    const sents = bsents = rdSplit(t).flat(); words = sents.map(x => wWords(x)); const st = kwStats(words), known = knownSets().kanji;
     box.innerHTML = sents.map((s, li) => `<span class="rs">${words[li].map((w, j) => rdTok(w, li, j, st.per[li] ? st.per[li][j] : null, "normal", known)).join("")}</span>`).join("");
   };
   KW_REFRESH = () => show(BK.page);
@@ -90,7 +90,7 @@ VIEWS.book = async id => {
   };
   $(".bkcard").addEventListener("click", e => {
     const t = e.target.closest("[data-bk]"); const tk = e.target.closest("[data-w]");
-    if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(words[li][j]); return; }
+    if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); W.selCtx = { sentence: bsents[li], fu: words[li].map(x => [x.t, x.r || ""]), h: j, en: "", src: b.title }; wSheet(words[li][j]); return; }
     if (!t) return;
     const k = t.dataset.bk;
     if (k === "pp") { if (a.paused) { BK.stopAt = null; a.play().catch(() => {}); } else a.pause(); return; }

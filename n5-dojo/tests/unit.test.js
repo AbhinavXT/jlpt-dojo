@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO, ALIGN } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHV, PITCHA, KNOW, MINE, TUTOR, FORECAST, CARDIO, ALIGN } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -11,13 +11,58 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 // load data files into a sandbox
 const ctx = {}; vm.createContext(ctx);
-for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "data_kanjimnemo.js", "data_story.js", "data_sounds.js", "curriculum.js"])
+for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "data_kanjimnemo.js", "data_story.js", "data_sounds.js", "data_grammar_vs.js", "data_pitch.js", "curriculum.js"])
   vm.runInContext(fs.readFileSync(path.join(SRC, f), "utf8") + `\n;globalThis.__=Object.assign(globalThis.__||{}, {${{
     "data_kana.js": "KANA_GROUPS,KANA_NOTES", "data_kanji.js": "KANJI", "data_grammar.js": "GRAMMAR", "data_grammar_up.js": "GRAMMAR_UP",
-    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_reading3.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING,LISTENING4", "data_kanjimnemo.js": "KANJI_MNEMO", "data_story.js": "CAST,STORY", "data_sounds.js": "SOUND_PAIRS,SOUND_TIPS,CONTRAST", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
+    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_reading3.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING,LISTENING4", "data_kanjimnemo.js": "KANJI_MNEMO", "data_story.js": "CAST,STORY", "data_sounds.js": "SOUND_PAIRS,SOUND_TIPS,CONTRAST", "data_grammar_vs.js": "GRAMMAR_VS", "data_pitch.js": "PITCH_N5", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
 const D = ctx.__;
 const KANJI_UP = JSON.parse(fs.readFileSync(path.join(SRC, "data", "kanji_levels.json"), "utf8"));
 const STROKES = JSON.parse(fs.readFileSync(path.join(SRC, "data", "strokes.json"), "utf8"));
+
+// ---- MINE (sentences saved with words) ----
+t("MINE.union: newest first, cap 3, order-independent, idempotent, by sentence key", () => {
+  const c = (k, at) => ({ k, at, fu: [[k, ""]], h: 0 });
+  const A = [c("a", "2026-01-01"), c("b", "2026-01-03")], B = [c("c", "2026-01-02"), c("a", "2026-01-01"), c("d", "2026-01-04")];
+  const u = MINE.union(A, B); eq(u.map(x => x.k), ["d", "b", "c"]);
+  eq(MINE.union(B, A), u); eq(MINE.union(u, u), u); eq(MINE.union(u, A), u);
+  eq(MINE.union(undefined, null), []); eq(MINE.union([c("a", "2026-02-01")], [c("a", "2026-01-01")])[0].at, "2026-02-01");
+});
+t("MINE.union drops malformed entries and never throws; merging twice is idempotent", () => {
+  const good = { k: "g", fu: [["a", ""]], h: 0, at: "2026-01-01" };
+  const bad = ["str", null, 5, {}, { fu: [["a", ""]] }, { k: 7, fu: [["a", ""]] }, { k: "x", fu: "abc" }, { k: "y", fu: [null] }, { k: "z", fu: [["a", ""]], at: 20260101 }];
+  const u = MINE.union([good], bad);
+  eq(u.map(x => x.k).sort(), ["g", "z"]); eq(MINE.union(u, bad), u); eq(MINE.union(MINE.union(u, u), u), u);
+  eq(MINE.union("junk", { k: "q" }), []);
+});
+t("MINE.highlight tolerates bad input", () => {
+  eq(MINE.highlight("abc", 0), ""); eq(MINE.highlight(null, 0), ""); eq(MINE.highlight([null, ["<b>", ""]], 1).includes("&lt;b&gt;"), true);
+});
+t("MINE.highlight marks the target token", () => {
+  const h = MINE.highlight([["私", "わたし"], ["は", ""], ["<猫>", "ねこ"]], 2);
+  ok(h.includes('<mark class="mine-hl"><ruby>&lt;猫&gt;<rt>ねこ</rt></ruby></mark>') && h.startsWith("<ruby>私<rt>わたし</rt></ruby>は<mark"), h);
+  eq(MINE.highlight([["a", ""]], 5), "a");
+});
+t("MINE.readNextSort: closest to 90 from below, then above, then unknown", () => {
+  const l = [{ id: 1, pct: 95 }, { id: 2, pct: 40 }, { id: 3 }, { id: 4, pct: 88 }, { id: 5, pct: 91 }, { id: 6, pct: 90 }];
+  eq(MINE.readNextSort(l).map(x => x.id), [6, 4, 2, 5, 1, 3]);
+});
+
+// ---- PITCHV + pitch / grammar-contrast data ----
+t("PITCHV.morae joins small kana, keeps っ ん ー", () => { eq(PITCHV.morae("きょう"), ["きょ", "う"]); eq(PITCHV.morae("がっこう").length, 4); eq(PITCHV.morae("ラーメン").length, 4); });
+t("PITCHV.pattern examples", () => {
+  eq(PITCHV.pattern("がくせい", 0), { m: ["L", "H", "H", "H"], particle: "H" });
+  eq(PITCHV.pattern("せんせい", 3), { m: ["L", "H", "H", "L"], particle: "L" });
+  eq(PITCHV.pattern("あめ", 1), { m: ["H", "L"], particle: "L" });
+  eq(PITCHV.pattern("はし", 2), { m: ["L", "H"], particle: "L" });
+});
+t("PITCH_N5: every accent number fits the mora count", () => {
+  const bad = Object.entries(D.PITCH_N5).filter(([k, n]) => !(Number.isInteger(n) && n >= 0 && n <= PITCHV.morae(k.split("|")[0]).length)); ok(!bad.length, JSON.stringify(bad.slice(0, 5)));
+});
+t("GRAMMAR_VS: every key is a real grammar pattern, entries well formed", () => {
+  const pats = new Set([...D.GRAMMAR.map(g => g.p), ...(D.GRAMMAR_UP[4] || []).map(r => r[0])]);
+  const bad = Object.keys(D.GRAMMAR_VS).filter(k => !pats.has(k)); ok(!bad.length, "unknown keys: " + bad.slice(0, 5).join(" | "));
+  Object.entries(D.GRAMMAR_VS).forEach(([k, v]) => ok(Array.isArray(v.vs) && v.vs.every(x => x[0] && x[1]), "bad vs " + k));
+});
 
 // ---- IME ----
 t("IME basics", () => {

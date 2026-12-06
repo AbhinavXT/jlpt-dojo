@@ -107,7 +107,7 @@ const TYPES = ["kana", "vocab", "kanji", "grammar"];
 // ---------- state ----------
 const KEY = "n5dojo.v1";
 const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", jpfont: "mincho", writing: true, furi: false, fx: true, cap: 0 },
-  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, weak: {}, lastExport: null, created: today() });
+  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, mined: {}, weak: {}, lastExport: null, created: today() });
 let S;
 function migrate(s) {
   const d = DEFAULTS(), from = s.v || 1;
@@ -618,6 +618,12 @@ VIEWS.lesson = () => {
 };
 ACTS.lessonDone = () => { const ids = LESSON.slice(); if (S.settings.writing !== false) LESSON.forEach(id => { const w = writeOf(id); if (w) ids.push(w.id); }); ids.forEach(introduce); save(); startSession(ids, "learn"); LESSON = []; };
 function exampleHTML(i) {
+  const mined = ((S.mined || {})[i.id] || []).map(c => `<div>${mineSentHTML(c)} ${sayBtn(mineSay(c))}${c.en ? `<div class="small muted">${esc(c.en)}</div>` : ""}</div>`).join("");
+  const own = mined ? `<div class="exs"><div class="small"><b>From your reading</b></div>${mined}</div>` : "";
+  const built = exampleBuiltIn(i);
+  return own + (own && built ? built.replace(/<summary class="small muted">Example sentence/, '<summary class="small muted">Example').replace(/^<div class="exs">/, '<div class="exs"><div class="small"><b>Example</b></div>') : built);
+}
+function exampleBuiltIn(i) {
   const ex = EXAMPLES[`${i.w}|${i.r}`]; if (!ex) return "";
   const body = ex.map(([fu, en]) => `<div>${adaptRuby(fu)} ${sayBtn(plainJa(fu))}<div class="small muted">${esc(en)}</div></div>`).join("");
   return ex.some(([fu]) => canHear(bare(fu))) ? `<div class="exs">${body}</div>`
@@ -630,12 +636,20 @@ function kanjiBreak(w) {
 // ---- word details: pitch accent, verb/adjective group and key forms ----
 /** Pitch accent (Kanjium data): high/low per mora, a drop mark after the accented mora, then the particle that follows. */
 function pitchHTML(it) {
-  const a = typeof PITCH !== "undefined" && PITCH[`${it.w}|${it.r}`]; if (!a) return "";
-  const n = +a.split(",")[0], m = ACCENT.morae(it.r.replace(/[～〜]/g, "")), len = m.length; if (!len || n > len) return "";
-  const p = ACCENT.pattern(n, len), hi = i => (i < len ? p.morae[i] : p.particle);
-  const desc = { heiban: "flat, no drop", atamadaka: "high first, then drops", nakadaka: `drops after mora ${n}`, odaka: "drops on the next particle" }, nm = ACCENT.name(n, len);
-  const cell = (x, i) => `<span class="${i === len ? "pt " : ""}${hi(i) ? "hi" : "lo"}${hi(i) && !hi(i + 1) && i < len ? " dn" : ""}${i && hi(i) !== hi(i - 1) ? " ch" : ""}">${esc(x)}</span>`;
-  return `<div class="pitch" title="Pitch accent [${n}] · ${nm}: ${desc[nm]}"><span class="jp">${[...m, "が"].map(cell).join("")}</span> <span class="small muted">pitch [${n}] ${nm}${a.includes(",") ? " (also " + a.split(",").slice(1).join(", ") + ")" : ""}</span></div>`;
+  // dictionary-derived data wins; the hand-written N5 list only fills the gaps
+  let a = typeof PITCH !== "undefined" && PITCH[`${it.w}|${it.r}`], approx = false;
+  if (!a && a !== "0" && typeof PITCH_N5 !== "undefined" && it.lv === 5) { const own = PITCH_N5[`${it.r}|${it.w}`] ?? PITCH_N5[it.r]; if (own !== undefined && own !== false) { a = String(own); approx = true; } }
+  if (!a && a !== "0") return "";
+  const rd = it.r.replace(/[～〜]/g, ""), n = +a.split(",")[0], m = PITCHV.morae(rd), len = m.length; if (!len || n > len) return "";
+  const p = PITCHV.pattern(rd, n), nm = ACCENT.name(n, len);
+  const desc = { heiban: "flat: stays high, no drop", atamadaka: "high first, then drops", nakadaka: "drops inside the word", odaka: "drops after the word, on the particle" };
+  const W = 26, X = i => 14 + i * W, Y = h => (h === "H" ? 7 : 25), lv = [...p.m, p.particle];
+  const pts = lv.map((h, i) => [X(i), Y(h)]), drop = lv.findIndex((h, i) => i && lv[i - 1] === "H" && h === "L");
+  const segs = pts.slice(1).map((q, i) => `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${q[0]}" y2="${q[1]}" class="${i + 1 === drop ? "dn" : ""}"/>`).join("");
+  const dots = pts.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="3.2" class="${i === len ? "pt" : ""}"/>`).join("");
+  const txt = m.map((c, i) => `<text x="${X(i)}" y="44" text-anchor="middle">${esc(c)}</text>`).join("") + `<text x="${X(len)}" y="44" text-anchor="middle" class="pt">が</text>`;
+  const w = X(len) + 14;
+  return `<div class="pitch" title="Pitch accent [${n}] · ${nm}: ${desc[nm]}"><svg class="pcv" viewBox="0 0 ${w} 50" width="${w}" height="50" role="img" aria-label="pitch ${p.m.join(" ")}, then particle ${p.particle}">${segs}${dots}${txt}</svg><div class="small muted ptype">pitch${approx ? " (approx.)" : ""} [${n}] ${nm}: ${desc[nm]}${a.includes(",") ? " (also " + a.split(",").slice(1).join(", ") + ")" : ""}</div></div>`;
 }
 // reading → [verb/adj, group]; a reading listed in two groups (着る/切る きる, 帰る/変える かえる) is marked "?" so it gets no wrong label
 const WCLASS = {}; [5, 4].forEach(l => [["v", VERBS[l]], ["a", ADJS[l]]].forEach(([k, m]) => Object.entries(m || {}).forEach(([c, str]) => str.split(/\s+/).filter(Boolean).forEach(v => { const o = WCLASS[v]; WCLASS[v] = !o || (o[0] === k && o[1] === c) ? [k, c] : [o[0], "?"]; }))));
@@ -656,6 +670,8 @@ function kanjiWords(i, ex) {
   if (!KW_CACHE[i.k]) KW_CACHE[i.k] = LEVELS.flatMap(l => ORDER.vocab[l]).map(id => ITEMS[id]).filter(v => v.w.includes(i.k) && v.w !== i.k && v.w.length <= 4).slice(0, 6);
   return KW_CACHE[i.k].filter(v => !ex || v.w !== ex.w).slice(0, 3);
 }
+const mineSentHTML = c => `<span class="jp">${MINE.highlight(c.fu, c.h, furiHTML)}</span>`;
+const mineSay = c => (c.fu || []).map(([t, r]) => r || t).join("");
 const customRuby = it => `<span class="jp">${(it.fu || []).map(([t, r]) => furiHTML(t, r)).join("")}</span>`;
 
 // ---- speaking: the browser's speech recognition (Chrome, Edge, Safari); elsewhere record yourself and compare ----
@@ -705,10 +721,16 @@ function kanjiCard(i, strokes) {
    ${ex ? `<div class="jp">${esc(ex.w)} 【${esc(ex.r)}】 ${sayBtn(ex.r)} <span class="muted">${esc(ex.e)}</span></div>` : ""}
    ${strokes ? kanjiWords(i, ex).map(v => `<div class="small"><span class="jp">${esc(v.w)}【${esc(v.r)}】</span> <span class="muted">${esc(v.e.split(";")[0])}</span></div>`).join("") : ""}</div></div>`;
 }
+function grammarVs(p) {
+  const v = typeof GRAMMAR_VS !== "undefined" && GRAMMAR_VS[p]; if (!v) return "";
+  const cmp = (v.vs || []).map(([o, c, ex]) => `<div class="gv-row"><b class="jp">${esc(o)}</b>: ${esc(c)}${ex ? `<div class="jp gv-ex">${String(ex).split(" / ").map(s => `${esc(s)} ${sayBtn(s)}`).join("<br>")}</div>` : ""}</div>`).join("");
+  return `${cmp ? `<div class="gv-box"><div class="small"><b>Compare</b></div>${cmp}</div>` : ""}${v.warn ? `<div class="gv-warn"><b>Common mistake</b> ${esc(v.warn)}</div>` : ""}`;
+}
 function grammarCard(i, full) {
   return `<div class="lrow"><div class="gp"><span class="muted small">N${i.lv} #${i.n_}</span> <b class="jp">${esc(i.p)}</b>: ${esc(i.m)}</div>
    ${full && i.n ? `<p>${esc(i.n)}</p>` : ""}
    <ul class="ex">${i.ex.map(e => `<li><span class="jp">${esc(e[0])}</span> ${sayBtn(e[0])}<br><span class="muted">${esc(e[1])}</span></li>`).join("")}</ul>
+   ${grammarVs(i.p)}
    ${full && i.tk ? `<div class="small muted">Tae Kim: “${esc(i.tk)}” in <a href="${href(F.tk)}" target="_blank">grammar_guide.pdf</a></div>` : ""}</div>`;
 }
 
@@ -751,9 +773,10 @@ VIEWS.session = () => {
     front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say the Japanese word${SPEECH ? `, or tap the mic` : ""}</div>${SES.state === "front" ? micBtn(it.r, it.w) : ""}` : `<div class="jp huge2">${esc(vMain(it))}</div>`;
     if (SES.state === "back") back = `<div class="jp lg">${esc(it.w)}${it.w !== it.r ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r)}</div>${pitchHTML(it)}<div class="big-en">${esc(it.e)}</div>${wordInfo(it)}${kanjiBreak(it.w)}${exampleHTML(it)}`;
   } else if (it.type === "custom") {
-    if (SES.state === "front") SES.rev = !it.fu && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
-    front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
-    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${clipBtn(it)} ${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
+    const cx = !it.fu && it.ctx && it.ctx[0];
+    if (SES.state === "front") SES.rev = !it.fu && !cx && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
+    front = cx && !SES.rev ? `<div class="sentence">${mineSentHTML(cx)}</div>${cx.src ? `<div class="small muted">${esc(cx.src)}</div>` : ""}<div class="muted small">What does the highlighted word mean?</div>` : SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
+    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${clipBtn(it)} ${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${cx ? `<div class="mine-back"><span class="small muted">Sentence</span> ${mineSentHTML(cx)} ${sayBtn(mineSay(cx))}${cx.en ? `<div class="small muted">${esc(cx.en)}</div>` : ""}</div>` : ""}${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
   } else if (it.type === "kanji") {
     front = `<div class="jp huge">${it.k}</div><div class="muted small">Meaning + one reading?</div>`;
     if (SES.state === "back") back = kanjiCard(it, true);
@@ -820,7 +843,7 @@ function swipeCard(el, auto) {
   });
 }
 function kanaCheck(v) { const it = ITEMS[SES.q[0]]; const val = v.trim().toLowerCase(); if (!val) return; SES.lastOk = it.ans.includes(val); SES.state = "back"; speak(it.ch); render(); }
-ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if (it.clip) playClip(it.id); else if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
+ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; const cx = it.type === "custom" && !it.fu && it.ctx && it.ctx[0]; if (it.clip) playClip(it.id); else if (cx) speak(mineSay(cx)); else if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
 ACTS.gpick = d => { const q = SES.qa; SES.pickd = d.o; SES.lastOk = d.o === q[1]; SES.state = "back"; render(); };
 ACTS.next = () => answer(SES.wres ? SES.wres.grade : SES.lastOk ? 3 : 1);
 ACTS.grade = d => answer(+d.g);
@@ -902,6 +925,7 @@ const DRILLS = {
   order: ["Sentence order", "Put the words in order (JLPT ★ question). Trains Japanese word order."],
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
+  build: ["Kanji builder", "See a meaning, then tap the parts that build the kanji. Reveals its memory story."],
   sounds: ["Sound pairs (listening)", "Hear one word of a pair that differs by a tiny sound (きて/きって, おばさん/おばあさん) and pick which you heard."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
   pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
@@ -1118,6 +1142,25 @@ document.addEventListener("keydown", e => {
 // sound pairs: hear one word, pick which of the two
 const SND = { f: "all", n: 0, ok: 0 };
 const SND_TYPES = [["all", "All"], ["tsu", "Small っ"], ["long", "Long vowels"], ["n", "ん"], ["other", "Other"]];
+// ---- Kanji builder: pick the parts that make a kanji ----
+const KB_RECENT = [];
+function kbPool() { return Object.keys(KANJI_MNEMO).filter(k => KANJI_BY_CHAR[k] && new Set((KANJI_MNEMO[k].p || []).map(x => x[0])).size >= 2); }
+DRILL_VIEWS.build = () => {
+  if (!DR || DR.name !== "build") {
+    const pool = kbPool(), fresh = pool.filter(c => !KB_RECENT.includes(c)), k = rnd(fresh.length ? fresh : pool); KB_RECENT.push(k); if (KB_RECENT.length > 3) KB_RECENT.shift();
+    const parts = [...new Set(KANJI_MNEMO[k].p.map(x => x[0]))], names = {};
+    Object.values(KANJI_MNEMO).forEach(m => (m.p || []).forEach(([c, n]) => { names[c] = names[c] || n; }));
+    const others = shuffle(Object.keys(names).filter(c => !parts.includes(c))).slice(0, 4);
+    DR = { name: "build", k, parts, names, pool: shuffle([...parts, ...others]), sel: [] };
+  }
+  const q = DR, it = KANJI_BY_CHAR[q.k], m = KANJI_MNEMO[q.k];
+  const chips = q.pool.map(c => `<button class="kb-chip ${q.sel.includes(c) ? "on" : ""} ${q.done ? (q.parts.includes(c) ? "ok" : q.sel.includes(c) ? "bad" : "") : ""}" data-act="kbtog" data-c="${esc(c)}" ${q.done ? "disabled" : ""}><span class="jp">${esc(c)}</span><span class="small">${esc(q.names[c] || "")}</span></button>`).join("");
+  drillShell("build", `<div class="front"><div class="muted small">Which parts build the kanji meaning</div><div class="big-en"><b>${esc(it.m)}</b></div>${q.done ? `<div class="small muted"><span class="jp">${esc(it.on)}</span> · <span class="jp">${esc(it.kun)}</span></div>` : ""}
+    <div class="kb-pool">${chips}</div>${q.done ? "" : `<button class="btn big wide" data-act="kbgo" ${q.sel.length ? "" : "disabled"}>Check (${q.parts.length} parts)</button>`}</div>
+    ${q.done ? resultHTML(q.ok, `<span class="jp huge2" id="kbans">${esc(q.k)}</span> ${sayBtn(q.k)}`, `<div class="small">Parts: <span class="jp">${q.parts.map(esc).join(" + ")}</span></div><div class="mm-box"><div class="small">${esc(m.m)}</div>${m.r ? `<div class="small muted">Reading hook: ${esc(m.r)}</div>` : ""}</div>`) : ""}`);
+};
+ACTS.kbtog = d => { const q = DR; if (!q || q.done) return; const i = q.sel.indexOf(d.c); if (i >= 0) q.sel.splice(i, 1); else q.sel.push(d.c); render(); };
+ACTS.kbgo = () => { const q = DR; if (!q || q.done || !q.sel.length) return; q.ok = q.sel.length === q.parts.length && q.parts.every(c => q.sel.includes(c)); q.done = true; drillLog("build", q.ok); render(); };
 DRILL_VIEWS.sounds = () => {
   if (!DR || DR.name !== "sounds") {
     const pool = SOUND_PAIRS.filter(p => SND.f === "all" || p[0] === SND.f), p = rnd(pool.length ? pool : SOUND_PAIRS), side = Math.random() < 0.5 ? 0 : 1;
@@ -1813,13 +1856,28 @@ ACTS.importText = () => doImport($("#impText").value);
 function doImport(txt) {
   let b; try { b = JSON.parse(txt); } catch { return alert("That isn't valid JSON."); }
   if (!b || typeof b.cards !== "object") return alert("That doesn't look like an N5 Dojo progress file.");
-  const n = mergeState(b, !Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?"));
+  const take = !Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?");
+  const snap = JSON.stringify(S), custom0 = new Set(Object.keys(S.custom)); let n;
+  try { n = mergeState(b, take); }
+  catch (err) { // atomic: put everything back as it was
+    for (const id of Object.keys(S.custom)) if (!custom0.has(id)) delete ITEMS[id];
+    const old = JSON.parse(snap); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, old);
+    for (const id of Object.keys(S.custom)) if (ITEMS[id]) ITEMS[id].ctx = S.custom[id].ctx;
+    CUSTOM_BY_W = null; SURFACE = null; try { save(); } catch {} computeUnlocks(); applyTheme(); return alert("That file could not be imported (it is damaged). Nothing was changed.");
+  }
   alert(`Imported. ${n} cards updated.`); render();
 }
 /** Merge another device's progress into this one: the newer review of each card wins; logs, tests, tasks, drills and your own cards are combined. */
 function mergeState(b, takeSettings) {
   b = migrate(b); let n = 0;
-  for (const [id, c] of Object.entries(b.custom || {})) if (!S.custom[id]) { S.custom[id] = c; addCustom(c); }
+  for (const [id, c] of Object.entries(b.custom || {})) {
+    if (!c || typeof c !== "object") continue;
+    if (c.ctx) c.ctx = MINE.union([], c.ctx);
+    if (!S.custom[id]) { S.custom[id] = c; addCustom(c); }
+    else if (c.ctx && c.ctx.length) { S.custom[id].ctx = MINE.union(S.custom[id].ctx, c.ctx); if (ITEMS[id]) ITEMS[id].ctx = S.custom[id].ctx; }
+  }
+  S.mined = S.mined || {};
+  for (const [id, xs] of Object.entries(b.mined || {})) { const u = MINE.union(S.mined[id], xs); if (u.length) S.mined[id] = u; }
   for (const [id, c] of Object.entries(b.cards)) { const a = S.cards[id]; if (!a || (c.last || 0) > (a.last || 0)) { S.cards[id] = c; n++; } }
   for (const [d, Lg] of Object.entries(b.log || {})) { const a = S.log[d] || { r: 0, ok: 0, n: 0, sec: 0 }; S.log[d] = Object.assign({}, Lg, a, { r: Math.max(a.r, Lg.r || 0), ok: Math.max(a.ok, Lg.ok || 0), n: Math.max(a.n, Lg.n || 0), sec: Math.max(a.sec, Lg.sec || 0), dr: Math.max(a.dr || 0, Lg.dr || 0) }); }
   const ids = new Set(S.tests.map(t => t.id)); (b.tests || []).forEach(t => { if (!ids.has(t.id)) S.tests.push(t); }); S.tests.sort((x, y) => x.id - y.id);
@@ -2042,10 +2100,39 @@ function wSheet(w) {
     ${!ents.length && !v && !part ? `<p class="muted small">${n ? "Not in the dictionary. Often a name, a sound effect or slang." : "Not in the JLPT word list. The Android app has the full dictionary."}</p>` : ""}
     ${v ? `<div class="bar">${S.cards[v.id] ? `<span class="tag">In your cards · N${v.lv}</span>` : `<button class="btn" data-act="wadd" data-id="${esc(v.id)}">+ Add to my cards</button><span class="small muted">JLPT N${v.lv} word</span>`}</div>`
       : ents[0] && !customFor(kwKey(w)) ? `<div class="bar"><button class="btn" data-act="wcustom">+ Add to my cards</button><span class="small muted">not a JLPT list word</span></div>` : ""}
+    ${W.selCtx && !part && !/助/.test(w.pos) ? mineBarHTML(w, v, ents[0]) : ""}
     ${kwStatus(w) || (S.kw || {})[kwKey(w)] ? `<div class="bar small"><span class="muted">This word:</span>${[[1, "I know it"], [2, "Ignore (name, noise)"], [0, "Reset"]].map(([x, l]) => `<button class="pill sm ${((S.kw || {})[kwKey(w)] || 0) === x ? "on" : ""}" data-act="wkw" data-v="${x}">${l}</button>`).join("")}</div>` : ""}`;
   W.selEnt = ents[0] || null;
   sh.classList.add("open"); sh.scrollTop = 0; W.sel = w;
 }
+// "Save with sentence": keep the word together with the sentence it appeared in (W.selCtx, set by the tap handler of Reader, Watch, Music or a book)
+const mineTarget = (w, e) => { const head = e ? e[0][0] || e[1][0] : w.t, r = e ? e[1][0] || w.r || head : w.r || w.t; return { head, r, id: "c:" + hashId(head + "|" + r) }; };
+function mineBarHTML(w, v, e) {
+  const x = W.selCtx, sent = plainJa(x.sentence), long = [...sent].length > MINE.MAXLEN, t = mineTarget(w, e), tc = v ? null : S.custom[t.id] || customFor(kwKey(w)), have = v ? (S.mined[v.id] || []).some(c => c.k === hashId(sent)) : tc && (tc.ctx || []).some(c => c.k === hashId(sent));
+  const ask = !v && !e && !tc;
+  const msg = W.shMsg || (long ? "This sentence is over 120 characters, so only the word will be saved." : ""); W.shMsg = "";
+  return `<div class="bar mine-bar">${ask ? `<input id="shread" class="search jp" value="${esc(t.r)}" aria-label="Reading" placeholder="reading"><input id="shmean" class="search" aria-label="Meaning" placeholder="meaning in English" autocomplete="off">` : ""}
+    <button class="btn" data-act="wmine">${have ? "Saved with this sentence ✓" : "Save with sentence"}</button></div>${msg ? `<p class="small muted" id="shmsg">${esc(msg)}</p>` : ""}`;
+}
+ACTS.wmine = () => {
+  const w = W.sel, x = W.selCtx; if (!w || !x) return;
+  const v = wVocab(w), e = W.selEnt, t = mineTarget(w, e), long = [...plainJa(x.sentence)].length > MINE.MAXLEN;
+  const ctx = long ? null : { k: hashId(plainJa(x.sentence)), fu: x.fu, h: x.h, en: x.en || "", src: x.src || "", at: today() }; if (ctx && x.m) ctx.m = x.m;
+  if (long) W.shMsg = "This sentence is over 120 characters, so only the word was saved.";
+  if (v) { introduce(v.id); if (ctx) { S.mined = S.mined || {}; S.mined[v.id] = MINE.union(S.mined[v.id], [ctx]); } save(); }
+  else {
+    let c = S.custom[t.id] || customFor(kwKey(w));
+    if (!c) {
+      let r = t.r, m = e ? e.slice(3).map(y => y[2]).slice(0, 2).join("; ") : "";
+      if (!m) { const mi = $("#shmean"), ri = $("#shread"); m = mi ? mi.value.trim() : ""; if (ri && ri.value.trim()) r = ri.value.trim(); if (!m) { W.shMsg = "Type a meaning first (a dictionary isn't available here)."; wSheet(w); const f = $("#shmean"); if (f) f.focus(); return; } }
+      const id = "c:" + hashId(t.head + "|" + r);
+      c = S.custom[id]; if (!c) { saveCustom({ id, w: t.head, r, e: m, deck: "Words from shows", src: x.src || "", added: today() }); c = S.custom[id]; }
+    }
+    if (ctx) { c.ctx = MINE.union(c.ctx, [ctx]); if (ITEMS[c.id]) ITEMS[c.id].ctx = c.ctx; }
+    introduce(c.id); CUSTOM_BY_W = null; save();
+  }
+  wSheet(w); KW_REFRESH();
+};
 ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); KW_REFRESH(); };
 ACTS.wkw = d => { kwSet(kwKey(W.sel), +d.v); wSheet(W.sel); KW_REFRESH(); };
 // a word from the full dictionary (not on the JLPT lists) becomes one of your own cards
@@ -2072,7 +2159,7 @@ function wSaveLine(i, v) {
   }
   const b = $(`.wstar[data-save="${i}"]`); if (b) { const on = !!S.custom[id]; b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; }
 }
-ACTS.wclose = () => $("#wsheet").classList.remove("open");
+ACTS.wclose = () => { $("#wsheet").classList.remove("open"); W.selCtx = null; };
 // Auto-timing: decode the file's audio here on the device, keep the voice band (250–3500 Hz), measure loudness every 30 ms,
 // then let ALIGN place the lines on the stretches of speech. Nothing is uploaded.
 async function wAutoTime(url, lines, song) {
@@ -2293,7 +2380,7 @@ VIEWS.watch = () => {
     }
     const bl = e.target.closest(".blind .wl:not(.rev)"); if (bl) { bl.classList.add("rev"); return; } // hear first: the first tap only reveals the line
     const tk = e.target.closest("[data-w]");
-    if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }
+    if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); const ln = W.jp[i], nm = (wFile() || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, ""); W.selCtx = { sentence: ln.t, fu: W.words[i].map(x => [x.t, x.r || ""]), h: j, en: (W.enA || [])[i] || "", src: `${nm}${ln.s != null ? " · " + mmss(ln.s) : ""}`, m: ln.s != null && ln.e != null ? { kind: wMusic() ? "music" : "video", f: wFile(), s: ln.s, e: ln.e } : undefined }; wSheet(W.words[i][j]); return; }
     const en = e.target.closest(".en-blur .en"); if (en) { en.classList.toggle("rev"); return; }
     const l = e.target.closest(".wl"); if (l) { ACTS.wclose(); seek(+l.dataset.i); }
   });

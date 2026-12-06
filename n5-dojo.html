@@ -319,11 +319,7 @@ ul.days li.today{background:color-mix(in srgb,var(--accent) 10%,transparent);fon
 .lockline{display:block;margin-top:4px;color:var(--muted)}.lockline .mbar{margin-top:4px}
 .tag.okt{background:color-mix(in srgb,var(--ok) 15%,var(--surface2));color:var(--ok)}
 .t-custom{color:var(--mid)}
-.pitch{margin:4px 0}.pitch .jp{font-size:18px;letter-spacing:1px}
-.pitch .jp span{display:inline-block;padding:2px 1px 0;border-top:2px solid transparent;border-bottom:2px solid transparent}
-.pitch .hi{border-top-color:var(--accent)!important}.pitch .lo{border-bottom-color:var(--muted)!important}
-.pitch .ch{border-left:2px solid var(--muted)}.pitch .dn{border-right:2px solid var(--accent)}
-.pitch .pt{color:var(--muted);font-size:.8em}
+.pitch{margin:4px 0}
 .winfo{margin:4px 0}
 .mic{border:1px solid var(--line);background:var(--surface2);border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:15px;vertical-align:middle;margin-left:4px}
 .mic.on,.btn.on{animation:pulse 1s infinite;border-color:var(--bad)}
@@ -347,7 +343,7 @@ table.exam td{vertical-align:top}
 .blind .wl:not(.rev) .toks,.blind .wl:not(.rev) .en{filter:blur(7px)}
 .kwp{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
 .kwp summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.covbar{display:inline-flex;width:120px;height:8px;border-radius:4px;background:#e07b2a55;overflow:hidden;vertical-align:middle}
+.covbar{display:inline-flex;width:120px;height:8px;border-radius:4px;background:var(--surface2);background:color-mix(in srgb,var(--bad) 35%,var(--surface2));overflow:hidden;vertical-align:middle}
 .covbar .kk{background:var(--ok)}.covbar .kl{background:var(--mid)}
 .kwlist{max-height:260px;overflow:auto;margin-top:6px}
 .kwrow{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -371,6 +367,16 @@ table.exam td{vertical-align:top}
 .chart.im{grid-template-columns:repeat(14,1fr)}.chart.im span{background:var(--grammar)}
 /* ---- hands-free ---- */
 .hfstage{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;margin:12px 0}
+/* ---- pitch contour, grammar compare, kanji builder ---- */
+.pcv{display:block;max-width:100%;height:auto;overflow:visible}.pcv line{stroke:var(--accent);stroke-width:2}.pcv line.dn{stroke:var(--bad);stroke-width:3}
+.pcv circle{fill:var(--accent)}.pcv circle.pt{fill:none;stroke:var(--muted);stroke-width:1.5}.pcv text{font-size:13px;fill:currentColor;font-family:var(--jp)}.pcv text.pt{fill:var(--muted)}
+.gv-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.gv-row{margin:6px 0;font-size:14px}.gv-ex{font-size:15px;margin-top:2px;color:var(--text)}
+.gv-warn{margin:8px 0;padding:8px 10px;border-radius:10px;font-size:14px;border-left:3px solid var(--bad);background:var(--surface2);background:color-mix(in srgb,var(--bad) 10%,var(--surface2))}
+.kb-pool{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;justify-content:center}
+.kb-chip{display:flex;flex-direction:column;align-items:center;min-width:64px;max-width:44%;padding:6px 10px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.kb-chip .jp{font-size:26px}.kb-chip .small{color:var(--muted);overflow-wrap:anywhere;text-align:center}
+.kb-chip.on{border-color:var(--accent);background:var(--surface2)}.kb-chip.ok{border-color:var(--ok)}.kb-chip.bad{border-color:var(--bad)}
 /* ---- pitch drill ---- */
 .pitchsvg{width:100%;max-width:420px;display:block;margin:10px auto 0}
 .pitchsvg rect{fill:var(--surface2)}.pitchsvg rect.odd{fill:var(--surface)}
@@ -556,6 +562,17 @@ select{text-overflow:ellipsis}
 .st-jp{font-size:19px;line-height:1.9}
 .st-key{padding:10px 12px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
 .snd-opt{width:100%}
+
+/* sentences saved with words; Reader list known share */
+.mine-hl{background:var(--accent);color:var(--accent-ink);border-radius:4px;padding:0 2px}
+.mine-back{margin-top:8px;text-align:left}
+.mine-bar{flex-wrap:wrap}.mine-bar .search{flex:1 1 120px;min-width:0}
+.rdl-row{flex-wrap:wrap;gap:6px 10px}.rdl-row>a{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.rdl-grp{display:block;padding-top:6px}
+.rdk{display:inline-flex;align-items:center;gap:6px}
+
+.pitch .ptype{margin-top:2px}
+.exs+.exs{margin-top:8px}
 
 </style>
 </head>
@@ -1019,6 +1036,16 @@ const ACCENT = (() => {
   return { morae, pattern, name };
 })();
 
+// ---- Pitch contour for drawing: H/L per mora (+ the particle that follows), Tokyo dialect, approximate ----
+const PITCHV = (() => {
+  /** n: 0 heiban, 1 atamadaka, n = drop after mora n. Returns { m: ["L","H",…], particle: "H"|"L" } (built on ACCENT) */
+  function pattern(kana, n) {
+    const p = ACCENT.pattern(n, ACCENT.morae(kana).length);
+    return { m: p.morae.map(h => (h ? "H" : "L")), particle: p.particle ? "H" : "L" };
+  }
+  return { morae: ACCENT.morae, pattern };
+})();
+
 // ---- Pitch tracking: find the voice's pitch over time in a recording, then check it against an accent pattern ----
 const PITCHA = (() => {
   /** samples: Float32Array (mono), sr: sample rate. Returns { step (s), f0: [Hz | null per frame] }. YIN on a ~16 kHz copy. */
@@ -1089,6 +1116,36 @@ const KNOW = (() => {
   /** A line worth mining: exactly one new word among at least two counted words. */
   const oneNew = statuses => { const c = coverage(statuses); return c.new === 1 && c.n >= 2; };
   return { coverage, oneNew };
+})();
+
+// ---- Sentences mined from reading and shows: contexts saved with a word (S.mined, S.custom[id].ctx) ----
+const MINE = (() => {
+  const LIMIT = 3, MAXLEN = 120;
+  /** Merge two context lists: one per sentence key k, newest first, at most 3. Order-independent and idempotent. */
+  function union(a, b) {
+    const best = new Map();
+    for (const c of [].concat(a || [], b || [])) {
+      if (!c || typeof c !== "object" || typeof c.k !== "string" || !c.k || !Array.isArray(c.fu) || !c.fu.every(Array.isArray)) continue;
+      const at = String(c.at || ""), o = best.get(c.k);
+      if (!o || at > String(o.at || "") || (at === String(o.at || "") && JSON.stringify(c) > JSON.stringify(o))) best.set(c.k, c);
+    }
+    return [...best.values()].sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")) || (x.k < y.k ? -1 : x.k > y.k ? 1 : 0)).slice(0, LIMIT);
+  }
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /** The sentence as HTML (furigana as ruby) with token h wrapped in <mark class="mine-hl">. ruby(t, r) may be replaced by the app's own furigana renderer. */
+  function highlight(fu, h, ruby) {
+    ruby = ruby || ((t, r) => (r && r !== t ? `<ruby>${esc(t)}<rt>${esc(r)}</rt></ruby>` : esc(t)));
+    if (!Array.isArray(fu)) return "";
+    return fu.map(x => (Array.isArray(x) ? x : [x, ""])).map(([t, r], i) => (i === h ? `<mark class="mine-hl">${ruby(t, r)}</mark>` : ruby(t, r))).join("");
+  }
+  /** Reading list order: passages whose known+learning share is closest to 90% from below first, then those above (nearest first), then unknown. Items: {pct}. */
+  function readNextSort(list) {
+    const has = x => x && typeof x.pct === "number";
+    const below = list.filter(x => has(x) && x.pct <= 90).sort((a, b) => b.pct - a.pct);
+    const above = list.filter(x => has(x) && x.pct > 90).sort((a, b) => a.pct - b.pct);
+    return below.concat(above, list.filter(x => !has(x)));
+  }
+  return { union, highlight, readNextSort, LIMIT, MAXLEN };
 })();
 
 // ---- Conversation partner: the reply format asked of the model, and a tolerant reader for it ----
@@ -1294,7 +1351,7 @@ const ALIGN = (() => {
   return { segments, fit, shift, weight };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO, ALIGN };
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHV, PITCHA, KNOW, MINE, TUTOR, FORECAST, CARDIO, ALIGN };
 
 // Kana tables. Each row: [hiragana, katakana, romaji(primary), ...alternates]
 const KANA_GROUPS = [
@@ -3258,6 +3315,224 @@ const CONTRAST = {
 "ツ|ソ": "Count strokes: ツ has three (two short and one long), while ソ has only two."
 };
 
+// Grammar contrasts and common mistakes (written for this app). Key = exact pattern string from GRAMMAR (N5) or GRAMMAR_UP[4] (N4).
+// vs: [[other pattern or word, one-sentence contrast, optional pair of minimal examples "A。 / B。"]], warn: one common mistake and the fix
+const GRAMMAR_VS = {
+// ---------- N5 ----------
+"N です": { vs: [["N だ", "です is the polite ending for speaking to others; だ is plain and casual (friends, thoughts, writing).", "これは ほんです。 / これは ほんだ。"]], warn: "Don't add です after a verb in ます form: 食べますです is wrong; use 食べます." },
+"N じゃありません / ではありません": { vs: [["N じゃない", "じゃありません is polite; じゃない is the plain form used with friends.", "学生じゃありません。 / 学生じゃない。"]], warn: "Don't use ません after a noun: 学生ません is wrong; use 学生じゃありません." },
+"N でした / じゃありませんでした": { vs: [["N です", "でした is the past (was); です is the present (is).", "きのうは あめでした。 / きょうは はれです。"]], warn: "For a noun's past negative, use じゃありませんでした (学生じゃありませんでした), not ありませんでした alone." },
+"は (topic)": { vs: [["が", "は marks what you are talking about; が picks out who or what, often new information or the answer to a question.", "わたしは 学生です。 / だれが 学生ですか。わたしが 学生です。"], ["も", "は states something about the topic; も says the same is true of another thing too.", "わたしは 学生です。 / わたしも 学生です。"]], warn: "The particle は is pronounced わ but always written は: わたしは is right, わたしわ is wrong." },
+"〜か (question)": { vs: [["〜よ / 〜ね", "か asks a real question; ね seeks agreement and よ gives new information.", "あした 行きますか。 / あした 行きますね。"]], warn: "Don't end a polite question with only a rising tone: 行きます? sounds casual; use 行きますか." },
+"N の N": { vs: [["N が N", "の links two nouns into one phrase (possessor, kind, or part); が marks a subject.", "わたしの ほん / わたしが ほんを よみます。"]], warn: "Don't drop の between nouns: わたし ほん is wrong; use わたしの ほん." },
+"も (also)": { vs: [["は", "も adds 'too' to the topic; は just introduces it.", "わたしも 行きます。 / わたしは 行きます。"]], warn: "Don't keep は or を with も: わたしはも / ほんをも are wrong; も replaces は, が and を." },
+"これ / それ / あれ / どれ": { vs: [["この / その / あの + N", "これ stands alone as a pronoun; この needs a noun right after it.", "これは ほんです。 / この ほんは おもしろいです。"]], warn: "Don't say これ ほん: use これは ほんです or この ほん." },
+"この / その / あの / どの + N": { vs: [["これ / それ / あれ", "この always attaches to a noun; これ replaces the noun.", "この かさは わたしのです。 / これは わたしのです。"]], warn: "Don't use この alone: この です is wrong; say これです or この かさです." },
+"ここ / そこ / あそこ / どこ": { vs: [["こちら / そちら", "ここ is plain 'here'; こちら is the more polite way, and also means 'this way/person'.", "トイレは ここです。 / トイレは こちらです。"]], warn: "そこ is near the listener, あそこ is far from both; don't use そこ for a far place." },
+"だれ / なに・なん": { vs: [["どなた", "だれ is the usual 'who'; どなた is the polite form.", "あの ひとは だれですか。 / あの かたは どなたですか。"]], warn: "Use なん before です, の, and counters (なんですか), and なに before を/が: 何ですか, not 何をですか." },
+"V-ます": { vs: [["Plain form (dictionary)", "ます is polite and used to others; the dictionary form is casual.", "食べます。 / 食べる。"]], warn: "Don't attach ます to the dictionary form: 食べるます is wrong; use the stem + ます (食べます)." },
+"V-ません / V-ました / V-ませんでした": { vs: [["V-ない / V-た", "These are the polite forms; ない and た are the plain equivalents.", "食べませんでした。 / 食べなかった。"]], warn: "Don't say 食べませんした: the past negative is 食べませんでした." },
+"を (object)": { vs: [["が", "を marks what an action is done to; が marks the subject, or the object of a feeling/ability like すき and わかります.", "りんごを たべます。 / りんごが すきです。"], ["に", "を marks the direct object; に marks a target point or place of arrival.", "ほんを よみます。 / がっこうに 行きます。"]], warn: "Don't use を with すき/ほしい/わかる: 日本語を わかります is wrong; use 日本語が わかります." },
+"に (time)": { vs: [["で", "に marks a point in time; で marks where an action happens.", "7時に おきます。 / うちで ねます。"]], warn: "Don't add に to relative times like きょう, あした, まいにち: あしたに 行きます is wrong; あした 行きます." },
+"へ / に (direction)": { vs: [["で", "へ and に point to a destination; で shows where something takes place.", "学校へ 行きます。 / 学校で べんきょうします。"]], warn: "Don't use で for a destination: 学校で 行きます is wrong; use 学校に / 学校へ 行きます." },
+"で (place of action)": { vs: [["に", "で is where an action happens; に is where something exists (あります/います) or a destination.", "図書館で 勉強します。 / 図書館に ほんが あります。"]], warn: "Don't use で with あります/います for existence: 公園で いぬが います is wrong; 公園に いぬが います." },
+"で (means)": { vs: [["と", "で is the tool or means; と is the person you do it with.", "はしで たべます。 / ともだちと たべます。"]], warn: "Don't use で for a person you do something with: ともだちで 行く is wrong; use ともだちと." },
+"と (and / with)": { vs: [["や", "と lists everything (complete list); や gives examples of an incomplete list.", "りんごと みかんを かいました。 / りんごや みかんを かいました。"], ["に", "と means together with; に marks a one-sided recipient.", "ともだちと はなします。 / ともだちに でんわします。"]], warn: "と joins nouns only, not verbs or adjectives: don't say たべると のみます; use V-て or V-たり." },
+"から 〜 まで": { vs: [["に", "から〜まで gives a range of time or place; に gives a single point.", "9時から 5時まで はたらきます。 / 9時に おきます。"]], warn: "から after a time or place means 'from' (9時から); after a full clause it means 'because'. Check what comes before it." },
+"い-adjectives": { vs: [["な-adjectives", "い-adjectives end in い and conjugate by themselves; な-adjectives need な before a noun and だ/です after.", "たかい ほん / しずかな へや"]], warn: "Don't change the い before です (たかいです, not たかくです), and don't add な to an い-adjective: たかい ほん, not たかいな ほん." },
+"な-adjectives": { vs: [["い-adjectives", "な-adjectives take な before nouns; い-adjectives end in い and need nothing.", "しずかな まち / ふるい まち"]], warn: "Don't forget な before a noun: しずか まち is wrong; use しずかな まち. Note きれい and ゆうめい end in い but are な-adjectives." },
+"Adjective past tense": { vs: [["Present form", "い-adjectives swap い for かった to go past; な-adjectives use でした.", "たかかったです。 / たかいです。"]], warn: "For the polite past of an い-adjective use たかかったです; たかいでした is wrong." },
+"N が あります / います": { vs: [["N は [place] に あります / います", "This pattern introduces what exists in a place; the other states where a known thing is.", "へやに ねこが います。 / ねこは へやに います。"], ["N を もっています", "あります/います state existence or possession; もっています stresses holding or owning.", "くるまが あります。 / くるまを もっています。"]], warn: "Use います for living things that move (people, animals) and あります for things and plants: ねこが あります is wrong." },
+"N は [place] に あります / います": { vs: [["N が あります / います", "This starts with a known topic and says where it is; が introduces new existence.", "ねこは へやに います。 / へやに ねこが います。"]], warn: "Don't use で for location of existence: 本は つくえで あります is wrong; つくえに あります." },
+"N が すき / きらい / じょうず / へた": { vs: [["N を", "These feelings and skills take が for their object, not を.", "すしが すきです。 / すしを たべます。"]], warn: "Don't say 日本語を じょうずです: use 日本語が じょうずです." },
+"N が わかります": { vs: [["N を", "わかります takes が for what is understood, not を.", "日本語が わかります。 / 日本語を べんきょうします。"], ["しっています", "わかります is understand/get it; しっています is know (a fact or person).", "答えが わかります。 / 田中さんを しっています。"]], warn: "Don't say 日本語を わかります; use 日本語が わかります." },
+"V-ませんか": { vs: [["V-ましょう", "ませんか is a polite invitation as a question; ましょう is a direct 'let's'.", "いっしょに 行きませんか。 / いっしょに 行きましょう。"]], warn: "Don't say just はい if you mean to refuse; say すみません、ちょっと…." },
+"V-ましょう / V-ましょうか": { vs: [["V-ませんか", "ましょう proposes strongly; ませんか softly checks the other person's wish.", "行きましょう。 / 行きませんか。"]], warn: "ましょうか also offers help (てつだいましょうか); don't use it to say 'let's' about something the speaker will not do together." },
+"V-たい": { vs: [["N が ほしい", "たい is wanting to do something (verb stem); ほしい is wanting a thing (noun).", "水を のみたいです。 / 水が ほしいです。"]], warn: "Don't use たい for another person's wish in plain statements: 田中さんは 行きたいです is odd; use たがっています." },
+"N が ほしい": { vs: [["V-たい", "ほしい wants a noun; たい wants to do an action.", "くるまが ほしいです。 / くるまを かいたいです。"]], warn: "Don't say くるまを ほしい; the thing wanted takes が." },
+"V-て ください": { vs: [["V-ないで ください", "てください asks someone to do; ないでください asks someone not to.", "まって ください。 / いかないで ください。"]], warn: "Don't use て-form + ください for orders to a superior without a softener; add どうぞ or use〜ていただけませんか." },
+"V-て います": { vs: [["V-ます", "ています shows an ongoing action or a continuing state; ます is a plain habit or future.", "いま 食べています。 / まいにち 食べます。"]], warn: "Don't read ています as only 'is doing': 結婚しています means 'is married', a state." },
+"V-て、V-て / V-て から": { vs: [["V-たり V-たり します", "て links actions in order; たりたり lists examples in no strict order.", "食べて、ねます。 / 食べたり ねたり します。"]], warn: "Put the tense only on the last verb: 食べて、ねました (ate, then slept), not 食べた、ねました." },
+"V-ても いいです": { vs: [["V-ては いけません", "てもいいです gives permission; てはいけません forbids.", "ここで たべても いいです。 / ここで たべては いけません。"]], warn: "Don't answer a ても いいですか question with いいえ、いいです to mean no; say いいえ、いけません or ちょっと…." },
+"V-ては いけません": { vs: [["V-ないで ください", "ては いけません states a rule or prohibition; ないでください is a request.", "ここで すっては いけません。 / すわないで ください。"]], warn: "Don't use it to refuse politely; it sounds like a strict rule from an authority." },
+"V-ないで ください": { vs: [["V-ては いけません", "ないで ください is a polite request; ては いけません is a firm rule.", "さわらないで ください。 / さわっては いけません。"]], warn: "Don't form it from ます: 食べませんで ください is wrong; use the ない form: 食べないで ください." },
+"V-なければ なりません": { vs: [["V-なくても いいです", "なければなりません means must; なくてもいいです means need not.", "行かなければ なりません。 / 行かなくても いいです。"]], warn: "Don't treat it as a negative sentence: it means 'must', not 'cannot'." },
+"V-なくても いいです": { vs: [["V-なければ なりません", "なくてもいいです says it is not necessary; なければなりません says it is required.", "来なくても いいです。 / 来なければ なりません。"]], warn: "Don't confuse with ないで ください; it does not ask someone not to do it, only says it is optional." },
+"Plain (dictionary) form and だ": { vs: [["V-ます", "The plain form is casual or used inside sentences; ます is polite.", "行く。 / 行きます。"]], warn: "Don't use だ after い-adjectives or verbs: 行くだ and たかいだ are wrong; だ is only for nouns and な-adjectives." },
+"V-る ことが できます": { vs: [["Potential form", "ことができます is the textbook way to say can; the potential verb (食べられる) is shorter and more common in speech.", "泳ぐ ことが できます。 / 泳げます。"]], warn: "Don't use the ます form before こと: 食べますことが is wrong; use the dictionary form 食べる ことが." },
+"V-た ことが あります": { vs: [["V-ています", "たことがあります is a past experience at some point; ています is an ongoing state.", "日本に 行った ことが あります。 / 日本に 住んでいます。"]], warn: "Don't use the dictionary form: 行く ことが あります means 'sometimes goes', not 'has been'." },
+"V-たり V-たり します": { vs: [["V-て、V-て", "たりたり gives examples of things you do among others; て links actions in sequence.", "本を よんだり ねたり します。 / 本を よんで、ねます。"]], warn: "Don't forget the final します: V-たり V-たり alone is incomplete." },
+"V-る まえに / V-た あとで": { vs: [["V-て から", "まえに and あとで show order with the dictionary form and た form; てから uses て-form for 'after'.", "食べる まえに 手を あらいます。 / 食べて から ねます。"]], warn: "まえに uses the dictionary form always, even for past events: 食べた まえに is wrong." },
+"V-ながら": { vs: [["V-て、V-て", "ながら is two actions at the same time; て links actions in order.", "音楽を きき ながら 勉強します。 / 音楽を きいて、勉強します。"]], warn: "Both actions must be done by the same person, and the main action goes last: 音楽を ききながら 勉強します (the last verb is the main action)." },
+"V-stem に 行きます": { vs: [["V-て 行きます", "stem+に行きます goes in order to do something; て行く is doing something on the way.", "かいものに 行きます。 / かって 行きます。"]], warn: "Use the stem, not the dictionary form: 買うに 行きます is wrong; 買いに 行きます." },
+"〜でしょう": { vs: [["〜です", "でしょう expresses a guess or asks for agreement; です is a plain statement.", "あしたは あめでしょう。 / あしたは あめです。"]], warn: "Don't use でしょう for something you know: 私は 学生でしょう is odd." },
+"〜から (reason)": { vs: [["〜ので", "から is a plain subjective reason; ので is softer and more polite.", "あついですから まどを あけます。 / あついので まどを あけます。"], ["〜から (from)", "At the end of a clause から is 'because'; after a noun of time or place it means from.", "9時から です。 / ねむいから ねます。"]], warn: "Put the reason first: ねます ねむいから is wrong; ねむいから ねます." },
+"〜が (but)": { vs: [["〜から", "が contrasts two clauses; から gives a cause.", "たかいですが おいしいです。 / たかいですから かいません。"]], warn: "Don't mix it up with the subject marker が; the but-が comes after a full ですます clause." },
+"A より B の ほうが": { vs: [["N の 中で 〜が いちばん", "より compares two things; いちばん picks the top out of three or more.", "ねこより いぬの ほうが すきです。 / どうぶつの 中で いぬが いちばん すきです。"]], warn: "Say AよりBの ほうが; leaving out the の (B ほうが) is wrong." },
+"N の 中で 〜が いちばん": { vs: [["A より B の ほうが", "いちばん is for a group of three or more; ほうが compares two.", "くだものの 中で りんごが いちばん すきです。 / みかんより りんごの ほうが すきです。"]], warn: "Use 中で (not で) for the group, and put が on the thing that is best: くだものの 中で りんごが いちばん すきです." },
+"もう / まだ": { vs: [["もう + negative", "もう with a positive verb means already; もう + negative means no longer.", "もう 食べました。 / もう 食べません。"]], warn: "Answer まだですか with まだです (not yet), not いいえ、まだじゃありません." },
+"〜く なります / 〜に なります": { vs: [["〜く / 〜に します", "なります is change that happens; します is change someone causes.", "さむく なりました。 / へやを あかるく します。"]], warn: "Match the adjective: い-adjective drops い for く, noun/な-adjective uses に: しずかく is wrong; しずかに." },
+"Adverbs from adjectives (〜く / 〜に)": { vs: [["〜く なります", "The adverb form describes how an action is done; なります is a change of state.", "はやく 走ります。 / はやく なります。"]], warn: "Don't use the plain adjective before a verb: はやい 走ります is wrong; はやく 走ります. いい becomes よく." },
+"〜ね / 〜よ": { vs: [["〜か", "ね and よ are sentence-end feelings; か asks a question.", "いい てんきですね。 / いい てんきですよ。"]], warn: "Don't use よ to someone senior in a way that tells them something they surely know." },
+"Counters (〜つ, 〜人, 〜まい, 〜本, 〜さつ, 〜こ, 〜だい)": { vs: [["〜つ", "The native つ set works for many things up to ten; specific counters are needed for people, flat things and so on.", "りんごを ふたつ。 / ほんを にさつ。"]], warn: "Counters follow the noun and particle: 本を 三さつ, not 三さつの 本を in simple sentences. Remember 1人=ひとり, 2人=ふたり." },
+"〜ぐらい / 〜ごろ": { vs: [["〜ごろ", "ぐらい is about how much (amount or duration); ごろ is about when (clock time).", "二時間ぐらい かかります。 / 三時ごろ 行きます。"]], warn: "Don't use ぐらい for a time on the clock: 三時ぐらい is odd; use 三時ごろ." },
+"〜だけ": { vs: [["〜しか〜ない", "だけ is neutral 'only'; しか〜ない stresses how little there is.", "水だけ のみます。 / 水しか のみません。"]], warn: "だけ limits the thing but the verb stays positive: 水だけ のみます (drink only water), not 水だけ のみません." },
+"Noun modification (relative clauses)": { vs: [["N の N", "A clause can describe a noun directly in plain form, while の links two nouns.", "きのう 買った ほん / ともだちの ほん"]], warn: "Use the plain form inside the clause, and が instead of は for its subject: わたしが 買った ほん, not わたしは 買った ほん." },
+"〜とき": { vs: [["V-る まえに / V-た あとで", "とき is 'when/at the time of'; まえに and あとで say before/after.", "ひまな とき 行きます。 / 食べた あとで 行きます。"]], warn: "Use な for な-adjectives and の for nouns before とき: しずかな とき, 子どもの とき." },
+"A や B (など)": { vs: [["と", "や lists some examples; と lists all items.", "りんごや みかんを かいます。 / りんごと みかんを かいます。"]], warn: "Don't end with や after the last item: りんごや みかんや is incomplete; use など to close." },
+"に (recipient)": { vs: [["と", "に marks a one-way target of an action; と marks someone doing it with you.", "ともだちに あげます。 / ともだちと 行きます。"]], warn: "Don't use を for the person you give to: ともだちを あげます is wrong; ともだちに あげます." },
+"あげます / もらいます": { vs: [["くれます", "あげます is you give to others; くれます is someone gives to me; もらいます is I receive.", "ともだちに あげました。 / ともだちが くれました。"]], warn: "Don't use あげます when the receiver is the speaker: わたしに あげました is wrong; use くれました." },
+"だれが / 何が (が with question words)": { vs: [["は", "A question word as subject needs が, not は.", "だれが 来ましたか。 / この ひとは だれですか。"]], warn: "Don't use は for the subject question word: だれは 来ましたか is wrong; だれが 来ましたか." },
+"あまり / ぜんぜん + negative": { vs: [["よく", "あまり + negative is 'not very'; ぜんぜん + negative is 'not at all'; よく + positive is often.", "あまり 食べません。 / ぜんぜん 食べません。"]], warn: "Don't use them with a positive verb: ぜんぜん 食べます is wrong; the verb must be negative." },
+"どう / いかが": { vs: [["どんな", "どう asks about condition or opinion (how is it?); どんな asks what kind of thing before a noun.", "てんきは どうですか。 / どんな てんきですか。"]], warn: "いかが is polite どう; don't use it to a child or close friend." },
+"いつ / いくら / いくつ": { vs: [["なんじ / なんさい", "いつ asks when, いくら asks price, いくつ asks quantity or age; なんじ and なんさい ask specific times and ages.", "いつ 行きますか。 / 何時に 行きますか。"]], warn: "Don't use いつ with a time particle: いつに is wrong; いつ 行きますか." },
+
+// ---------- N4 ----------
+"〜たら": { vs: [["〜ば", "たら is flexible and often about a completed event; ば is more general and stresses the condition.", "着いたら でんわして ください。 / 安ければ かいます。"], ["〜と (natural result)", "たら can lead to a request or will; と cannot.", "ひまだったら 来て ください。 / 春に なると さくらが さきます。"]], warn: "Don't attach たら to a polite ます form: 行きますたら is wrong; use 行ったら." },
+"〜ば": { vs: [["〜たら", "ば states the condition itself; たら is about an event having happened.", "やすければ かいます。 / 着いたら でんわします。"]], warn: "Don't use ば when the second clause is a command or request about the same actor; use たら." },
+"〜と (natural result)": { vs: [["〜たら", "と is for automatic results and habits; たら can be a one-time event.", "春に なると 花が さきます。 / 春に なったら 行きます。"]], warn: "Don't end the second part with a request, will or want after と; it must be a natural result." },
+"〜なら": { vs: [["〜たら", "なら picks up what the other person just said and adds advice; たら is a true condition.", "日本へ 行くなら 京都が いいです。 / 日本へ 行ったら 京都に 行きます。"]], warn: "Don't put だ before なら: 学生だなら is wrong; use 学生なら." },
+"〜ても": { vs: [["〜のに", "ても is a general 'even if'; のに is surprising 'although' about a fact.", "雨が ふっても 行きます。 / 雨が ふっているのに 行きます。"]], warn: "Don't use ても for facts that already happened as 'although': use のに or けど." },
+"〜のに": { vs: [["〜ので", "のに is contrast or complaint (although); ので is a reason.", "ねたのに つかれました。 / ねたので げんきです。"], ["〜が", "のに adds surprise or disappointment; が is a neutral but.", "高いのに かいました。 / 高いですが かいました。"]], warn: "Don't end with a request or command after のに: it expresses surprise or complaint." },
+"〜ので": { vs: [["〜から", "ので is a softer, objective reason; から is subjective and stronger.", "いたいので 休みます。 / いたいから 休みます。"]], warn: "Use な before ので for nouns and な-adjectives: 学生なので, not 学生だので." },
+"〜し、〜し": { vs: [["〜から", "し lists reasons side by side without naming one; から states one reason.", "安いし、おいしいし、よく 行きます。 / おいしいから よく 行きます。"]], warn: "Use plain forms before し: 安いです し is wrong; 安いし." },
+"〜ようになる": { vs: [["〜く / 〜に なる", "ようになる is changing to being able to or starting to do; くなる is a change in state of an adjective.", "日本語を はなせるように なりました。 / さむく なりました。"]], warn: "Don't use after a noun: 先生ように is wrong; use a verb before ように." },
+"〜ようにする": { vs: [["〜ことにする", "ようにする is trying to make a habit; ことにする is a firm decision.", "毎日 走るように しています。 / 毎日 走る ことに しました。"]], warn: "Use the dictionary form before ように: 走りますように is wrong in this meaning." },
+"〜ように (purpose)": { vs: [["〜ために", "ように is for a goal outside your control or non-volitional; ために needs a volitional verb with the same subject.", "わかるように 話します。 / 日本へ 行くために 勉強します。"]], warn: "Don't use ために when the second clause is not controllable: 見えるために is wrong; use 見えるように." },
+"〜ことにする": { vs: [["〜ことになる", "ことにする is your own decision; ことになる is a decision made by others or by circumstance.", "行く ことに しました。 / 行く ことに なりました。"]], warn: "Don't use for someone else's decision unless you describe it as such; it says 'I decide'." },
+"〜ことになる": { vs: [["〜ことにする", "ことになる is it has been decided (not by me); ことにする is I decide.", "会社に 行く ことに なりました。 / 会社に 行く ことに しました。"]], warn: "Don't use it for your own decision; use ことにする." },
+"〜つもり": { vs: [["〜(よ)うと思う", "つもり is a firm plan or intention; (よ)うと思う is an intention you are forming now.", "行く つもりです。 / 行こうと おもいます。"], ["〜予定", "つもり is the speaker's will; 予定 is a schedule.", "行く つもりです。 / 三時に 行く よていです。"]], warn: "Don't use つもり for a third person's intention without 〜ようです or さん〜つもりだそうです." },
+"〜(よ)うと思う": { vs: [["〜つもり", "(よ)うと思う is a vague, in-the-moment plan; つもり is firmer.", "行こうと おもっています。 / 行く つもりです。"]], warn: "Don't use 〜ようと思う for what another person wants; use 〜ようと思っているそうです." },
+"〜予定": { vs: [["〜つもり", "予定 is a fixed schedule; つもり is the speaker's will.", "あした 行く よていです。 / あした 行く つもりです。"]], warn: "Use の after nouns: 旅行の 予定, not 旅行 予定." },
+"〜てしまう": { vs: [["〜た", "てしまう adds finality or regret; plain past just states the event.", "かさを わすれて しまいました。 / かさを わすれました。"]], warn: "てしまう adds a feeling of regret or completion (わすれてしまった); for a neutral 'finished', use 食べ終わる." },
+"〜ちゃう": { vs: [["〜てしまう", "ちゃう is the casual contraction; てしまう is neutral and written.", "わすれちゃった。 / わすれて しまった。"]], warn: "Don't use ちゃう in essays or formal speech." },
+"〜ておく": { vs: [["〜てある", "ておく is the action done on purpose in advance; てある describes the resulting state.", "切符を かって おきます。 / 切符が かって あります。"]], warn: "Don't use ておく for an action done in the moment; it implies preparation for later." },
+"〜てある": { vs: [["〜ている", "てある describes a state left by someone's deliberate action; ている is an ongoing action or state without that implication.", "まどが あけて あります。 / まどが あいて います。"]], warn: "Use が for the object with てある, not を: まどを あけて あります is odd; まどが あけて あります." },
+"〜てみる": { vs: [["〜てしまう", "てみる is trying something out; てしまう finishes or regrets.", "食べて みます。 / 食べて しまいます。"]], warn: "Don't use てみる for actions without a trial feeling, like 死んで みる." },
+"〜ていく": { vs: [["〜てくる", "ていく moves away or continues into the future; てくる moves toward the speaker or came into being.", "歩いて いきます。 / 歩いて きます。"]], warn: "Don't confuse the direction: 'it will get colder' is さむく なって いく, 'it has become colder' is さむく なって きた." },
+"〜てくる": { vs: [["〜ていく", "てくる comes toward the speaker or began until now; ていく goes away or continues.", "買って きます。 / 買って いきます。"]], warn: "Don't treat 買って きます as come-and-buy: it means go buy and come back." },
+"〜てあげる": { vs: [["〜てくれる", "てあげる is I do for someone; てくれる is someone does for me.", "友だちに 本を かして あげました。 / 友だちが 本を かして くれました。"]], warn: "Don't use てあげる to a superior: it sounds like doing them a favour; use 〜ていただく or just offer politely." },
+"〜てくれる": { vs: [["〜てもらう", "てくれる makes the giver the subject; てもらう makes the receiver the subject.", "友だちが 教えて くれました。 / 友だちに 教えて もらいました。"]], warn: "Don't use for favours you do for others; that is てあげる." },
+"〜てもらう": { vs: [["〜てくれる", "てもらう has the receiver as subject and marks the doer with に; てくれる has the doer as subject.", "先生に 教えて もらいました。 / 先生が 教えて くれました。"]], warn: "Mark the doer with に, not が: 先生が 教えて もらった is wrong." },
+"〜てくださいませんか": { vs: [["〜て ください", "てくださいませんか is a polite question; てください is a straightforward request.", "手伝って くださいませんか。 / 手伝って ください。"]], warn: "Don't forget the ません in the question form: 〜てくださいか is wrong." },
+"〜たほうがいい": { vs: [["〜ないほうがいい", "たほうがいい advises doing; ないほうがいい advises not doing.", "休んだ ほうが いいです。 / 食べない ほうが いいです。"]], warn: "Use た-form for advice to do but ない-form (not なかった) for advice against: 行かなかった ほうが is wrong." },
+"〜すぎる": { vs: [["〜すぎない", "すぎる means too much; it is conjugated like a ru-verb.", "食べすぎました。 / 食べすぎません。"]], warn: "Attach to the stem and drop い/な of adjectives: たかいすぎる is wrong; たかすぎる." },
+"〜やすい": { vs: [["〜にくい", "やすい is easy to do; にくい is hard to do.", "書きやすい ペン。 / 書きにくい ペン。"]], warn: "Attach to the stem: 書くやすい is wrong; 書きやすい." },
+"〜にくい": { vs: [["〜やすい", "にくい is hard to do; やすい is easy to do.", "読みにくい 字。 / 読みやすい 字。"]], warn: "Don't mix with むずかしい: にくい is about the thing's quality, not the skill." },
+"〜方 (かた)": { vs: [["〜やすい", "かた is the way or method of doing; やすい is ease.", "つかい方を おしえて ください。 / つかいやすい ですね。"]], warn: "Attach to the stem and don't use を for the object: use の: 漢字の 書きかた, not 漢字を 書きかた." },
+"〜はじめる": { vs: [["〜だす", "はじめる is begin on purpose or gradually; 〜だす is sudden start.", "食べ はじめます。 / 雨が ふりだしました。"]], warn: "Attach to the stem: 食べはじめる, not 食べますはじめる." },
+"〜おわる": { vs: [["〜てしまう", "おわる is simply finish doing; てしまう adds regret or total completion.", "食べ おわりました。 / 食べて しまいました。"]], warn: "Attach to the stem: 食べるおわる is wrong; 食べ おわる." },
+"〜つづける": { vs: [["〜ている", "つづける stresses continuing without stopping; ている is a state or ongoing action.", "走り つづけます。 / 走って います。"]], warn: "Don't use with verbs that cannot last: 死に つづける is wrong." },
+"〜そう (looks)": { vs: [["〜そうだ (hearsay)", "そう attached to a stem is how it looks; そうだ after a plain form is what I heard.", "おいしそうです。 / おいしいそうです。"], ["〜らしい", "そう is based on what you see; らしい is based on information.", "雨が ふりそうです。 / 雨が ふるらしいです。"]], warn: "Use よさそう and なさそう for いい and ない: いいそう / ないそう is wrong." },
+"〜そうだ (hearsay)": { vs: [["〜そう (looks)", "Hearsay そうだ follows the plain form; the appearance そう follows the stem.", "雨が ふるそうです。 / 雨が ふりそうです。"]], warn: "Don't use the stem for hearsay: ふりそうだ means 'looks like rain'; use the plain form: ふるそうだ ('I heard it will rain')." },
+"〜らしい": { vs: [["〜ようだ", "らしい uses hearsay or indirect evidence; ようだ is the speaker's own impression.", "雨が ふるらしいです。 / 雨が ふったようです。"]], warn: "Don't use らしい to describe your own direct observation; use ようだ." },
+"〜ようだ": { vs: [["〜みたいだ", "ようだ is slightly formal and written; みたいだ is casual.", "かぜの ようです。 / かぜみたいです。"], ["〜らしい", "ようだ is based on what you sensed; らしい is based on what you heard.", "だれか いる ようです。 / だれか いるらしいです。"]], warn: "Use の with nouns and な with na-adjectives: 学生の ようだ, 静かな ようだ." },
+"〜みたいだ": { vs: [["〜ようだ", "みたいだ is casual; ようだ is more formal.", "ねつが あるみたい。 / ねつが ある ようです。"]], warn: "Don't add な or の before みたい: 学生のみたい is wrong; 学生みたい." },
+"〜かもしれない": { vs: [["〜でしょう", "かもしれない is a real possibility (maybe); でしょう is a stronger guess.", "あした 雨かも しれません。 / あした 雨でしょう。"]], warn: "Don't add だ before かもしれない after nouns/な-adjectives: 学生だかもしれない is wrong; 学生かもしれない." },
+"〜はずだ": { vs: [["〜かもしれない", "はずだ is strong expectation based on reason; かもしれない is just possible.", "来る はずです。 / 来るかも しれません。"]], warn: "Don't use for your own intended actions or things you have not reasoned about; it is about logical expectation." },
+"〜なさい": { vs: [["〜て ください", "なさい is a firm instruction from a superior to a child or student; てください is a polite request.", "早く ねなさい。 / 早く ねて ください。"]], warn: "Don't use for peers or superiors: it sounds bossy." },
+"〜な (prohibition)": { vs: [["〜ないで ください", "な is a rough, strong prohibition; ないで ください is a polite request.", "行くな。 / 行かないで ください。"]], warn: "Don't confuse with sentence-ending な for opinion; the prohibition attaches to the dictionary form." },
+"Potential form": { vs: [["〜ことができる", "The potential verb is shorter; ことができる is more formal and textbook-like.", "食べられます。 / 食べる ことが できます。"]], warn: "Use が (not を) for the object: 日本語が はなせる; and for ru-verbs add られる, not 食べれる in formal speech." },
+"Passive": { vs: [["Causative", "Passive is something is done to the subject; causative is the subject makes someone do something.", "先生に ほめられました。 / 先生は 学生を 行かせました。"]], warn: "Mark the doer with に: 先生が ほめられた is wrong; 先生に ほめられた." },
+"Causative": { vs: [["Passive", "Causative makes or lets someone do; passive describes what is done to someone.", "子どもを 行かせます。 / 子どもが しかられます。"]], warn: "Use させる after ru-verbs and a-stem + せる after godan verbs: 食べさせる, 行かせる (not 食べらせる)." },
+"Causative-passive": { vs: [["Passive", "Causative-passive means being made to do something; plain passive means something was done to you.", "ピーマンを 食べさせられました。 / 先生に しかられました。"]], warn: "Combine causative + passive: 行かされる (godan), 食べさせられる (ru-verb)." },
+"Volitional (casual let's)": { vs: [["V-ましょう", "Volitional is casual let's; ましょう is polite.", "行こう。 / 行きましょう。"]], warn: "Don't add です to the volitional: 行こうです is wrong." },
+"〜かどうか": { vs: [["〜か", "かどうか embeds a yes/no question; か alone with a question word embeds wh-question.", "来るか どうか わかりません。 / だれが 来るか わかりません。"]], warn: "Don't use かどうか with a question word: だれが 来るか わかりません, not だれが 来るかどうか." },
+"〜という": { vs: [["〜と おもう", "という names or reports what something is called or said; と思う gives opinion.", "さくらという 花。 / いい ひとだと おもいます。"]], warn: "Write 田中という ひと (a person called Tanaka); the と is part of という, so don't leave out い or いう." },
+"〜ところだ": { vs: [["〜たばかり", "ところだ is a very precise moment; たばかり is a subjective 'just now'.", "食べた ところです。 / 食べた ばかりです。"]], warn: "Don't use ところだ for something that happened a day or more ago; use たばかり." },
+"〜たばかり": { vs: [["〜ところだ", "たばかり is just recently, with a feeling of closeness; ところだ marks a specific moment.", "日本に 来た ばかりです。 / 今 来た ところです。"]], warn: "Use た-form + ばかり for something just done: 食べたばかり. 食べているばかり means 'does nothing but eat'." },
+"〜間に": { vs: [["〜あいだ", "間に is something happens at some point during; 間 is throughout the period.", "ねている 間に 来ました。 / ねている 間 ずっと ゆめを みました。"]], warn: "間に needs a one-time action inside the period; for an action that continues the whole time, use 間 (no に)." },
+"〜までに": { vs: [["〜まで", "までに is a deadline, by; まで is until, the end of a continuing action.", "五時までに 来て ください。 / 五時まで まって ください。"]], warn: "Don't use まで for a one-time action by a deadline: 五時まで 来て is wrong; 五時までに." },
+"〜ために": { vs: [["〜ように", "ために needs a controllable action and the same subject; ように is for what is not under control.", "合格するために がんばります。 / 合格できるように がんばります。"], ["〜ので", "ために (reason) states a cause in writing; ので is a conversational reason.", "雨の ために 休みます。 / 雨なので 休みます。"]], warn: "Don't use ために with a can-do or non-volitional verb for purpose: 見えるために is wrong." },
+"〜ば〜ほど": { vs: [["〜ほど", "ば〜ほど means the more A, the more B; ほど alone means about as much as.", "読めば 読むほど おもしろい。 / しぬほど ねむい。"]], warn: "Repeat the same verb: 読めば 読むほど; do not change it." },
+"〜さ": { vs: [["〜み", "さ makes a measurable degree; み makes a felt quality.", "高さ / たのしみ"]], warn: "Use the adjective stem: たかいさ is wrong; たかさ. Don't use on verbs." },
+"〜について": { vs: [["〜に ついて の + N", "について is about; のN makes it a noun modifier.", "日本について 話します。 / 日本についての ほん。"]], warn: "Use に対して, not について, for an attitude toward a person." },
+"〜によると": { vs: [["〜そうだ", "によると names the source; そうだ is the hearsay ending that usually goes with it.", "天気予報に よると あした 雨だそうです。"]], warn: "End with hearsay: そうだ, らしい; do not end with a plain assertion or your own view." },
+"〜ことがある": { vs: [["V-た ことが ある", "With the dictionary form it is 'sometimes'; with the た form it is 'have done once'.", "行く ことが あります。 / 行った ことが あります。"]], warn: "Don't use the dictionary form for experience: 行く ことが ある means sometimes, not ever." },
+"お〜になる (respectful)": { vs: [["お〜する", "お〜になる raises the other person's action; お〜する lowers your own.", "先生が おかえりに なりました。 / わたしが お持ちします。"]], warn: "Don't use for your own actions or for irregular verbs with a dedicated form: use めしあがる, not お食べになる." },
+"お〜する (humble)": { vs: [["お〜になる", "お〜する lowers yourself; お〜になる raises the other.", "お持ちします。 / お持ちに なります。"]], warn: "Don't use humble forms for the other person's action: 先生が お持ちします is wrong." },
+"おっしゃる / いらっしゃる": { vs: [["申す / 参る", "おっしゃる and いらっしゃる are respectful (other's actions); 申す and 参る are humble (your own).", "先生が おっしゃいました。 / わたしが 申します。"]], warn: "Don't use for yourself: わたしは いらっしゃいます is wrong." },
+"申す / 参る": { vs: [["おっしゃる / いらっしゃる", "申す and 参る lower yourself; おっしゃる and いらっしゃる raise the other.", "田中と 申します。 / 田中さんが いらっしゃいます。"]], warn: "Don't use for someone else's action, especially a customer or superior." },
+"〜てほしい": { vs: [["〜たい", "てほしい wants someone else to do something; たい wants to do it yourself.", "来て ほしいです。 / 行きたいです。"]], warn: "Mark the person with に: 友だちに 来て ほしい; don't say 友だちが 来て ほしい." },
+"〜がる": { vs: [["〜たい / 〜ほしい", "がる describes another person's wish or feeling; たい and ほしい are your own.", "弟は ほしがって います。 / わたしは ほしいです。"]], warn: "Don't use がる for your own feelings; use the plain adjective." },
+"〜とか〜とか": { vs: [["〜や〜など", "とか is casual listing of examples; や is neutral.", "りんごとか バナナとか。 / りんごや バナナ など。"]], warn: "Don't use in formal writing." },
+"〜も (emphasis)": { vs: [["〜だけ", "も after a number stresses 'as much as'; だけ is only.", "十冊も よみました。 / 十冊だけ よみました。"]], warn: "Don't use も with a small number as 'only': 一冊も is 'not even one' with a negative." },
+"〜しか〜ない": { vs: [["〜だけ", "しか〜ない is 'only' with the sense of too little; だけ is a neutral 'only'.", "五百円しか ありません。 / 五百円だけ あります。"]], warn: "The verb must be negative: しか あります is wrong; しか ありません." },
+"〜ずつ": { vs: [["〜ごとに", "ずつ is each in equal amounts; ごとに is at every interval.", "一人 二つずつ。 / 三日ごとに。"]], warn: "Put ずつ after the quantity, not before." },
+"〜なくてはいけない": { vs: [["〜なければならない", "なくてはいけない is slightly more conversational; なければならない is more formal.", "行かなくては いけません。 / 行かなければ なりません。"]], warn: "Don't confuse with なくてもいい (don't have to); the meaning is opposite." },
+"〜なきゃ": { vs: [["〜なければ ならない", "なきゃ is a casual shortened form; なければならない is formal.", "行かなきゃ。 / 行かなければ ならない。"]], warn: "Don't use in polite or written Japanese." },
+"〜ても構わない": { vs: [["〜てもいい", "ても構わない is more formal; てもいい is the usual permission.", "座っても かまいません。 / 座っても いいです。"]], warn: "Don't use to ask permission for yourself if it sounds careless; use てもよろしいですか." },
+"〜くする / 〜にする": { vs: [["〜く / 〜に なる", "する is changing something on purpose; なる is a change that happens.", "へやを きれいに します。 / へやが きれいに なります。"]], warn: "Match the adjective form: い-adjective に is wrong, use く; な-adjective with く is wrong, use に." },
+"〜場合": { vs: [["〜とき", "場合 means in the case that (a possibility); とき is simply when.", "雨の 場合は 中止です。 / 雨の ときは 家に います。"]], warn: "Use の with nouns and plain forms with verbs: 雨の 場合, 行く 場合. Don't use 場合 for normal times." }
+};
+
+// Tokyo pitch accent for N5 words (approximate; written for this app). Value = accent number:
+// 0 heiban (no drop), 1 atamadaka (drop after mora 1), n = drop after mora n (odaka when n = mora count).
+// Key = kana reading, or "reading|word" where two N5 words share a reading with different accents.
+const PITCH_N5 = {
+  "あお": 2, "あか": 1, "あき": 1, "あさ": 1, "あさごはん": 3, "あさって": 2, "あし": 2, "あした": 3, "あそこ": 0, "あたま": 3, "あちら": 0,
+  "あっち": 3, "あと": 1, "あなた": 2, "あに": 1, "あね": 1, "アパート": 2, "あの": 0, "あれ": 0, "あめ|雨": 1, "あめ|飴": 0, "いえ": 2,
+  "いかが": 2, "いくつ": 1, "いくら": 1, "いけ": 2, "いしゃ": 0, "いす": 0, "いち": 2, "いちにち": 4, "いちばん": 0, "いつ": 1, "いつか": 0,
+  "いっしょ": 0, "いつつ": 2, "いつも": 1, "いぬ": 2, "いま": 1, "いみ": 1, "いもうと": 4, "いりぐち": 0, "いろ": 2, "いろいろ": 0, "うえ": 0,
+  "うしろ": 0, "うた": 2, "うち": 0, "うみ": 1, "うわぎ": 0, "え": 1, "えいが": 1, "えいがかん": 3, "えいご": 0, "えき": 1, "エレベーター": 3,
+  "えんぴつ": 0, "おかあさん": 2, "おかし": 2, "おかね": 0, "おくさん": 1, "おさけ": 0, "おさら": 0, "おじいさん": 2, "おちゃ": 0, "おてあらい": 3,
+  "おとうさん": 2, "おとうと": 4, "おとこ": 3, "おとこのこ": 3, "おととい": 3, "おととし": 0, "おとな": 0, "おなか": 0, "おにいさん": 2,
+  "おねえさん": 2, "おばさん": 0, "おばあさん": 2, "おふろ": 2, "おべんとう": 3, "おまわりさん": 2, "おんがく": 1, "おんな": 3, "おんなのこ": 3,
+  "がいこく": 0, "がいこくじん": 4, "かいしゃ": 0, "かいだん": 0, "かいもの": 0, "かお": 0, "かぎ": 2, "がくせい": 0, "かさ": 1, "かぜ": 0,
+  "かぞく": 1, "かたかな": 0, "がっこう": 0, "カップ": 1, "かてい": 0, "かど": 1, "かびん": 0, "かみ": 2, "カメラ": 1, "かようび": 2,
+  "からだ": 0, "カレンダー": 2, "かわ": 2, "かんじ": 0, "き": 1, "きいろ": 0, "きた": 0, "ギター": 1, "きっさてん": 0, "きって": 0, "きっぷ": 0,
+  "きのう": 2, "きゅう": 1, "ぎゅうにく": 0, "ぎゅうにゅう": 0, "きょう": 1, "きょうしつ": 0, "きょうだい": 1, "きょねん": 1, "きらい": 0,
+  "ぎんこう": 0, "きんようび": 3, "くすり": 0, "くだもの": 2, "くち": 0, "くつ": 2, "くつした": 2, "くに": 0, "くもり": 3, "くるま": 0,
+  "くろ": 2, "けいかん": 0, "けさ": 1, "けっこん": 0, "げつようび": 3, "げんかん": 1, "げんき": 1, "こうえん": 0, "こうさてん": 0, "こうちゃ": 0,
+  "こうばん": 0, "こえ": 1, "コート": 1, "コーヒー": 3, "ここ": 0, "ごご": 1, "ここのか": 0, "ごぜん": 1, "こちら": 0, "こっち": 3, "コップ": 0,
+  "ことし": 0, "ことば": 3, "こども": 0, "この": 0, "ごはん": 1, "これ": 0, "こんげつ": 0, "こんしゅう": 0, "こんな": 0, "こんばん": 1,
+  "さいふ": 0, "さかな": 0, "さき": 0, "さくぶん": 0, "ざっし": 0, "さとう": 2, "さらいねん": 0, "さんぽ": 0, "しお": 2, "しかし": 2,
+  "じかん": 0, "しごと": 0, "じしょ": 1, "しずか": 1, "した": 0, "しつもん": 0, "じてんしゃ": 2, "じどうしゃ": 0, "じぶん": 0, "しゃしん": 0,
+  "シャツ": 1, "シャワー": 1, "じゅう": 1, "しゅくだい": 0, "じょうず": 3, "じょうぶ": 0, "しょうゆ": 0, "しょくどう": 0, "しろ": 0, "しんぶん": 0,
+  "すいようび": 3, "スカート": 2, "すき": 2, "すこし": 2, "ストーブ": 2, "スプーン": 2, "スポーツ": 2, "ズボン": 2, "せいと": 1, "セーター": 1,
+  "せっけん": 0, "せびろ": 0, "ゼロ": 1, "せん": 1, "せんげつ": 1, "せんしゅう": 0, "せんせい": 3, "せんたく": 0, "ぜんぶ": 1, "そう": 1,
+  "そうじ": 0, "そして": 0, "そこ": 0, "そちら": 0, "そっち": 3, "そと": 1, "その": 0, "そら": 1, "それ": 0, "それから": 0, "だいがく": 0,
+  "たいしかん": 3, "だいじょうぶ": 3, "だいすき": 0, "たいせつ": 0, "だいどころ": 0, "たいへん": 0, "たくさん": 3, "タクシー": 1, "たてもの": 2,
+  "たばこ": 0, "たぶん": 1, "たべもの": 2, "たまご": 2, "だれ": 1, "たんじょうび": 3, "だんだん": 0, "ちかく": 2, "ちかてつ": 0, "ちず": 1,
+  "ちち": 2, "ちゃいろ": 0, "ちゃわん": 0, "ちょうど": 0, "ちょっと": 1, "ついたち": 4, "つぎ": 2, "つくえ": 0, "て": 1, "テープ": 1,
+  "テーブル": 0, "てがみ": 0, "でぐち": 1, "テスト": 1, "では": 1, "デパート": 2, "でも": 1, "テレビ": 1, "てんき": 1, "でんき": 1,
+  "でんしゃ": 0, "でんわ": 0, "と": 1, "ドア": 1, "トイレ": 1, "どう": 1, "どうして": 1, "どうぞ": 1, "どうぶつ": 0, "どうも": 1, "とおか": 0,
+  "ときどき": 0, "とけい": 0, "どこ": 1, "ところ": 0, "とし": 2, "としょかん": 2, "どちら": 1, "どっち": 1, "とても": 0, "どなた": 1,
+  "となり": 0, "どの": 0, "ともだち": 0, "どようび": 2, "とり": 0, "とりにく": 0, "どれ": 1, "どんな": 1, "ナイフ": 1, "なか": 1, "なつ": 2,
+  "なつやすみ": 3, "なに": 1, "なまえ": 0, "にぎやか": 2, "にく": 2, "にし": 0, "にちようび": 3, "にもつ": 1, "ニュース": 1, "にわ": 0,
+  "ネクタイ": 1, "ねこ": 1, "ノート": 1, "のみもの": 2, "は": 1, "パーティー": 1, "はい": 1, "はいざら": 0, "はがき": 0, "はこ": 0,
+  "はし|橋": 2, "はし|箸": 1, "はじめ": 0, "はじめて": 2, "バス": 1, "バター": 1, "はたち": 1, "はち": 2, "はつか": 0, "はな|花": 2,
+  "はな|鼻": 0, "はなし": 3, "はは": 1, "はる": 1, "はれ": 2, "はん": 1, "ばん": 0, "パン": 1, "ばんごう": 3, "ばんごはん": 3, "はんぶん": 3,
+  "ひがし": 0, "ひこうき": 2, "ひだり": 0, "ひと": 0, "ひとつ": 2, "ひとり": 2, "ひま": 0, "ひゃく": 2, "びょういん": 0, "びょうき": 0,
+  "ひらがな": 0, "ひる": 2, "ひるごはん": 3, "フィルム": 1, "ふうとう": 0, "プール": 0, "フォーク": 1, "ふく": 2, "ふたつ": 3, "ぶたにく": 0,
+  "ふたり": 0, "ふつか": 0, "ふゆ": 2, "ページ": 2, "ベッド": 1, "ペット": 1, "へや": 2, "へん": 1, "ペン": 1, "べんきょう": 0, "べんり": 1,
+  "ぼうし": 0, "ボールペン": 0, "ほか": 0, "ポケット": 2, "ポスト": 1, "ボタン": 0, "ホテル": 1, "ほん": 1, "ほんだな": 1, "ほんとう": 0,
+  "まいあさ": 1, "まいしゅう": 0, "まいにち": 1, "まいばん": 1, "まえ": 1, "まち": 2, "まっすぐ": 3, "マッチ": 1, "まど": 1, "まん": 1,
+  "みぎ": 0, "みず": 0, "みせ": 2, "みち": 0, "みっか": 0, "みっつ": 3, "みどり": 1, "みなさん": 2, "みなみ": 0, "みみ": 2, "みんな": 3,
+  "むいか": 0, "むこう": 0, "むっつ": 3, "むら": 2, "め": 1, "メートル": 1, "めがね": 1, "もくようび": 3, "もしもし": 1, "もの": 2, "もん": 1,
+  "もんだい": 0, "やおや": 0, "やさい": 0, "やすみ": 3, "やっつ": 3, "やま": 2, "ゆうがた": 0, "ゆうはん": 0, "ゆうびんきょく": 3, "ゆうべ": 0,
+  "ゆうめい": 0, "ゆき": 2, "ようか": 0, "ようふく": 0, "よこ": 0, "よっか": 0, "よっつ": 3, "よる": 1, "らいげつ": 1, "らいしゅう": 0,
+  "らいねん": 0, "ラジオ": 1, "りっぱ": 0, "りゅうがくせい": 5, "りょうしん": 1, "りょうり": 1, "りょこう": 0, "れい": 0, "れいぞうこ": 0,
+  "レコード": 2, "レストラン": 1, "れんしゅう": 0, "ろうか": 0, "ろく": 2, "ワイシャツ": 0, "わたし": 0, "わたくし": 0, "グラム": 1, "キロ": 1,
+  "クラス": 2, "に": 1, "ご": 1, "さん": 0, "く": 1, "いいえ": 3, "ああ": 1, "ええ": 1, "もう": 1, "まだ": 1, "また": 0, "もっと": 1,
+  "よく": 1, "すぐに": 1, "きれい": 1, "へた": 2, "いや": 2, "ください": 2, "おおぜい": 3, "おおきな": 1, "ちいさな": 1, "あおい": 2,
+  "あかい": 0, "あかるい": 0, "あたたかい": 4, "あたらしい": 4, "あぶない": 0, "あまい": 0, "いい": 1, "いそがしい": 4, "いたい": 2, "うすい": 0,
+  "うるさい": 3, "うれしい": 3, "おいしい": 0, "おおい": 1, "おおきい": 3, "おそい": 0, "おもい": 0, "おもしろい": 4, "かるい": 0, "かわいい": 3,
+  "きいろい": 0, "きたない": 3, "くらい": 0, "くろい": 2, "さむい": 2, "しろい": 2, "すくない": 3, "すずしい": 3, "せまい": 2, "たかい": 2,
+  "たのしい": 3, "ちいさい": 3, "ちかい": 2, "つまらない": 3, "つめたい": 0, "つよい": 2, "とおい": 0, "ながい": 2, "ひくい": 2, "ひろい": 0,
+  "ふとい": 2, "ふるい": 2, "まずい": 2, "まるい": 0, "みじかい": 3, "むずかしい": 4, "やさしい": 0, "やすい": 2, "よわい": 2, "わかい": 2,
+  "わるい": 2, "ほしい": 2, "ほそい": 2, "からい": 2, "あける": 0, "あげる": 0, "あびる": 0, "いる": 0, "いれる": 0, "うまれる": 0,
+  "おしえる": 0, "おぼえる": 3, "おりる": 2, "かける": 2, "かりる": 0, "きえる": 0, "きる": 0, "こたえる": 3, "しめる": 2, "たべる": 2,
+  "つかれる": 3, "つける": 2, "つとめる": 3, "でかける": 0, "できる": 2, "でる": 1, "ねる": 0, "はれる": 0, "みせる": 0, "みる": 1,
+  "わすれる": 0, "ならべる": 0, "おきる": 2, "あう": 1, "あそぶ": 0, "あらう": 0, "あるく": 0, "いう": 0, "うたう": 0, "うる": 0, "おく": 0,
+  "おす": 0, "およぐ": 2, "おわる": 0, "かう": 0, "かえす": 1, "かえる": 1, "かぶる": 0, "きく": 0, "けす": 0, "こまる": 0, "さく": 0,
+  "さす": 1, "しぬ": 0, "しまる": 0, "すう": 0, "すむ": 1, "すわる": 0, "だす": 1, "たつ": 1, "たのむ": 2, "ちがう": 0, "つかう": 0,
+  "つくる": 2, "とぶ": 0, "とまる": 0, "とる": 1, "ならう": 0, "ならぶ": 0, "なる": 1, "ぬぐ": 1, "のぼる": 0, "のむ": 1, "のる": 0,
+  "はいる": 1, "はじまる": 0, "はしる": 2, "はたらく": 0, "はなす": 2, "ひく": 0, "ふる": 1, "まがる": 0, "まつ": 1, "みがく": 0, "もつ": 0,
+  "やすむ": 3, "よぶ": 0, "よむ": 1, "わかる": 2, "わたす": 0, "わたる": 0, "ある": 1, "いく": 0, "くる": 1, "する": 0, "やる": 0,
+  "かく": 1,
+};
+
 // 31-week plan. Week 1 starts on settings.start (default Mon 2026-11-30); exam on settings.exam.
 // New-item pacing (in day offsets from the start) is defined in PACING; weekly tasks are below.
 const PACING = {
@@ -3580,7 +3855,7 @@ const TYPES = ["kana", "vocab", "kanji", "grammar"];
 // ---------- state ----------
 const KEY = "n5dojo.v1";
 const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", jpfont: "mincho", writing: true, furi: false, fx: true, cap: 0 },
-  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, weak: {}, lastExport: null, created: today() });
+  cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, mined: {}, weak: {}, lastExport: null, created: today() });
 let S;
 function migrate(s) {
   const d = DEFAULTS(), from = s.v || 1;
@@ -4091,6 +4366,12 @@ VIEWS.lesson = () => {
 };
 ACTS.lessonDone = () => { const ids = LESSON.slice(); if (S.settings.writing !== false) LESSON.forEach(id => { const w = writeOf(id); if (w) ids.push(w.id); }); ids.forEach(introduce); save(); startSession(ids, "learn"); LESSON = []; };
 function exampleHTML(i) {
+  const mined = ((S.mined || {})[i.id] || []).map(c => `<div>${mineSentHTML(c)} ${sayBtn(mineSay(c))}${c.en ? `<div class="small muted">${esc(c.en)}</div>` : ""}</div>`).join("");
+  const own = mined ? `<div class="exs"><div class="small"><b>From your reading</b></div>${mined}</div>` : "";
+  const built = exampleBuiltIn(i);
+  return own + (own && built ? built.replace(/<summary class="small muted">Example sentence/, '<summary class="small muted">Example').replace(/^<div class="exs">/, '<div class="exs"><div class="small"><b>Example</b></div>') : built);
+}
+function exampleBuiltIn(i) {
   const ex = EXAMPLES[`${i.w}|${i.r}`]; if (!ex) return "";
   const body = ex.map(([fu, en]) => `<div>${adaptRuby(fu)} ${sayBtn(plainJa(fu))}<div class="small muted">${esc(en)}</div></div>`).join("");
   return ex.some(([fu]) => canHear(bare(fu))) ? `<div class="exs">${body}</div>`
@@ -4103,12 +4384,20 @@ function kanjiBreak(w) {
 // ---- word details: pitch accent, verb/adjective group and key forms ----
 /** Pitch accent (Kanjium data): high/low per mora, a drop mark after the accented mora, then the particle that follows. */
 function pitchHTML(it) {
-  const a = typeof PITCH !== "undefined" && PITCH[`${it.w}|${it.r}`]; if (!a) return "";
-  const n = +a.split(",")[0], m = ACCENT.morae(it.r.replace(/[～〜]/g, "")), len = m.length; if (!len || n > len) return "";
-  const p = ACCENT.pattern(n, len), hi = i => (i < len ? p.morae[i] : p.particle);
-  const desc = { heiban: "flat, no drop", atamadaka: "high first, then drops", nakadaka: `drops after mora ${n}`, odaka: "drops on the next particle" }, nm = ACCENT.name(n, len);
-  const cell = (x, i) => `<span class="${i === len ? "pt " : ""}${hi(i) ? "hi" : "lo"}${hi(i) && !hi(i + 1) && i < len ? " dn" : ""}${i && hi(i) !== hi(i - 1) ? " ch" : ""}">${esc(x)}</span>`;
-  return `<div class="pitch" title="Pitch accent [${n}] · ${nm}: ${desc[nm]}"><span class="jp">${[...m, "が"].map(cell).join("")}</span> <span class="small muted">pitch [${n}] ${nm}${a.includes(",") ? " (also " + a.split(",").slice(1).join(", ") + ")" : ""}</span></div>`;
+  // dictionary-derived data wins; the hand-written N5 list only fills the gaps
+  let a = typeof PITCH !== "undefined" && PITCH[`${it.w}|${it.r}`], approx = false;
+  if (!a && a !== "0" && typeof PITCH_N5 !== "undefined" && it.lv === 5) { const own = PITCH_N5[`${it.r}|${it.w}`] ?? PITCH_N5[it.r]; if (own !== undefined && own !== false) { a = String(own); approx = true; } }
+  if (!a && a !== "0") return "";
+  const rd = it.r.replace(/[～〜]/g, ""), n = +a.split(",")[0], m = PITCHV.morae(rd), len = m.length; if (!len || n > len) return "";
+  const p = PITCHV.pattern(rd, n), nm = ACCENT.name(n, len);
+  const desc = { heiban: "flat: stays high, no drop", atamadaka: "high first, then drops", nakadaka: "drops inside the word", odaka: "drops after the word, on the particle" };
+  const W = 26, X = i => 14 + i * W, Y = h => (h === "H" ? 7 : 25), lv = [...p.m, p.particle];
+  const pts = lv.map((h, i) => [X(i), Y(h)]), drop = lv.findIndex((h, i) => i && lv[i - 1] === "H" && h === "L");
+  const segs = pts.slice(1).map((q, i) => `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${q[0]}" y2="${q[1]}" class="${i + 1 === drop ? "dn" : ""}"/>`).join("");
+  const dots = pts.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="3.2" class="${i === len ? "pt" : ""}"/>`).join("");
+  const txt = m.map((c, i) => `<text x="${X(i)}" y="44" text-anchor="middle">${esc(c)}</text>`).join("") + `<text x="${X(len)}" y="44" text-anchor="middle" class="pt">が</text>`;
+  const w = X(len) + 14;
+  return `<div class="pitch" title="Pitch accent [${n}] · ${nm}: ${desc[nm]}"><svg class="pcv" viewBox="0 0 ${w} 50" width="${w}" height="50" role="img" aria-label="pitch ${p.m.join(" ")}, then particle ${p.particle}">${segs}${dots}${txt}</svg><div class="small muted ptype">pitch${approx ? " (approx.)" : ""} [${n}] ${nm}: ${desc[nm]}${a.includes(",") ? " (also " + a.split(",").slice(1).join(", ") + ")" : ""}</div></div>`;
 }
 // reading → [verb/adj, group]; a reading listed in two groups (着る/切る きる, 帰る/変える かえる) is marked "?" so it gets no wrong label
 const WCLASS = {}; [5, 4].forEach(l => [["v", VERBS[l]], ["a", ADJS[l]]].forEach(([k, m]) => Object.entries(m || {}).forEach(([c, str]) => str.split(/\s+/).filter(Boolean).forEach(v => { const o = WCLASS[v]; WCLASS[v] = !o || (o[0] === k && o[1] === c) ? [k, c] : [o[0], "?"]; }))));
@@ -4129,6 +4418,8 @@ function kanjiWords(i, ex) {
   if (!KW_CACHE[i.k]) KW_CACHE[i.k] = LEVELS.flatMap(l => ORDER.vocab[l]).map(id => ITEMS[id]).filter(v => v.w.includes(i.k) && v.w !== i.k && v.w.length <= 4).slice(0, 6);
   return KW_CACHE[i.k].filter(v => !ex || v.w !== ex.w).slice(0, 3);
 }
+const mineSentHTML = c => `<span class="jp">${MINE.highlight(c.fu, c.h, furiHTML)}</span>`;
+const mineSay = c => (c.fu || []).map(([t, r]) => r || t).join("");
 const customRuby = it => `<span class="jp">${(it.fu || []).map(([t, r]) => furiHTML(t, r)).join("")}</span>`;
 
 // ---- speaking: the browser's speech recognition (Chrome, Edge, Safari); elsewhere record yourself and compare ----
@@ -4178,10 +4469,16 @@ function kanjiCard(i, strokes) {
    ${ex ? `<div class="jp">${esc(ex.w)} 【${esc(ex.r)}】 ${sayBtn(ex.r)} <span class="muted">${esc(ex.e)}</span></div>` : ""}
    ${strokes ? kanjiWords(i, ex).map(v => `<div class="small"><span class="jp">${esc(v.w)}【${esc(v.r)}】</span> <span class="muted">${esc(v.e.split(";")[0])}</span></div>`).join("") : ""}</div></div>`;
 }
+function grammarVs(p) {
+  const v = typeof GRAMMAR_VS !== "undefined" && GRAMMAR_VS[p]; if (!v) return "";
+  const cmp = (v.vs || []).map(([o, c, ex]) => `<div class="gv-row"><b class="jp">${esc(o)}</b>: ${esc(c)}${ex ? `<div class="jp gv-ex">${String(ex).split(" / ").map(s => `${esc(s)} ${sayBtn(s)}`).join("<br>")}</div>` : ""}</div>`).join("");
+  return `${cmp ? `<div class="gv-box"><div class="small"><b>Compare</b></div>${cmp}</div>` : ""}${v.warn ? `<div class="gv-warn"><b>Common mistake</b> ${esc(v.warn)}</div>` : ""}`;
+}
 function grammarCard(i, full) {
   return `<div class="lrow"><div class="gp"><span class="muted small">N${i.lv} #${i.n_}</span> <b class="jp">${esc(i.p)}</b>: ${esc(i.m)}</div>
    ${full && i.n ? `<p>${esc(i.n)}</p>` : ""}
    <ul class="ex">${i.ex.map(e => `<li><span class="jp">${esc(e[0])}</span> ${sayBtn(e[0])}<br><span class="muted">${esc(e[1])}</span></li>`).join("")}</ul>
+   ${grammarVs(i.p)}
    ${full && i.tk ? `<div class="small muted">Tae Kim: “${esc(i.tk)}” in <a href="${href(F.tk)}" target="_blank">grammar_guide.pdf</a></div>` : ""}</div>`;
 }
 
@@ -4224,9 +4521,10 @@ VIEWS.session = () => {
     front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say the Japanese word${SPEECH ? `, or tap the mic` : ""}</div>${SES.state === "front" ? micBtn(it.r, it.w) : ""}` : `<div class="jp huge2">${esc(vMain(it))}</div>`;
     if (SES.state === "back") back = `<div class="jp lg">${esc(it.w)}${it.w !== it.r ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r)}</div>${pitchHTML(it)}<div class="big-en">${esc(it.e)}</div>${wordInfo(it)}${kanjiBreak(it.w)}${exampleHTML(it)}`;
   } else if (it.type === "custom") {
-    if (SES.state === "front") SES.rev = !it.fu && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
-    front = SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
-    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${clipBtn(it)} ${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
+    const cx = !it.fu && it.ctx && it.ctx[0];
+    if (SES.state === "front") SES.rev = !it.fu && !cx && S.settings.production && c.ivl >= 7 && Math.random() < 0.5;
+    front = cx && !SES.rev ? `<div class="sentence">${mineSentHTML(cx)}</div>${cx.src ? `<div class="small muted">${esc(cx.src)}</div>` : ""}<div class="muted small">What does the highlighted word mean?</div>` : SES.rev ? `<div class="big-en">${esc(it.e)}</div><div class="muted small">Say it in Japanese</div>` : it.fu ? `<div class="sentence">${customRuby(it, SES.state === "back")}</div>${it.src ? `<div class="small muted">${esc(it.src)}</div>` : ""}<div class="muted small">What does it mean? Say it aloud first.</div>` : `<div class="jp huge2">${esc(it.w)}</div>`;
+    if (SES.state === "back") back = `${!it.fu ? `<div class="jp lg">${esc(it.w)}${it.r && it.r !== it.w ? `【${esc(it.r)}】` : ""} ${sayBtn(it.r || it.w)}</div>` : `<div>${clipBtn(it)} ${sayBtn(it.r || it.w)} ${micBtn(it.r || it.w)}</div>`}<div class="big-en">${esc(it.e || "(no translation saved)")}</div>${cx ? `<div class="mine-back"><span class="small muted">Sentence</span> ${mineSentHTML(cx)} ${sayBtn(mineSay(cx))}${cx.en ? `<div class="small muted">${esc(cx.en)}</div>` : ""}</div>` : ""}${it.note ? `<div class="small muted">${esc(it.note)}</div>` : ""}<div class="small muted">Deck: ${esc(it.deck || "My cards")}</div>`;
   } else if (it.type === "kanji") {
     front = `<div class="jp huge">${it.k}</div><div class="muted small">Meaning + one reading?</div>`;
     if (SES.state === "back") back = kanjiCard(it, true);
@@ -4293,7 +4591,7 @@ function swipeCard(el, auto) {
   });
 }
 function kanaCheck(v) { const it = ITEMS[SES.q[0]]; const val = v.trim().toLowerCase(); if (!val) return; SES.lastOk = it.ans.includes(val); SES.state = "back"; speak(it.ch); render(); }
-ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; if (it.clip) playClip(it.id); else if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
+ACTS.flip = () => { SES.state = "back"; const it = ITEMS[SES.q[0]]; const cx = it.type === "custom" && !it.fu && it.ctx && it.ctx[0]; if (it.clip) playClip(it.id); else if (cx) speak(mineSay(cx)); else if ((it.type === "vocab" || it.type === "custom") && (SES.rev || it.fu)) speak(it.r || it.w); render(); };
 ACTS.gpick = d => { const q = SES.qa; SES.pickd = d.o; SES.lastOk = d.o === q[1]; SES.state = "back"; render(); };
 ACTS.next = () => answer(SES.wres ? SES.wres.grade : SES.lastOk ? 3 : 1);
 ACTS.grade = d => answer(+d.g);
@@ -4375,6 +4673,7 @@ const DRILLS = {
   order: ["Sentence order", "Put the words in order (JLPT ★ question). Trains Japanese word order."],
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
+  build: ["Kanji builder", "See a meaning, then tap the parts that build the kanji. Reveals its memory story."],
   sounds: ["Sound pairs (listening)", "Hear one word of a pair that differs by a tiny sound (きて/きって, おばさん/おばあさん) and pick which you heard."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
   pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
@@ -4591,6 +4890,25 @@ document.addEventListener("keydown", e => {
 // sound pairs: hear one word, pick which of the two
 const SND = { f: "all", n: 0, ok: 0 };
 const SND_TYPES = [["all", "All"], ["tsu", "Small っ"], ["long", "Long vowels"], ["n", "ん"], ["other", "Other"]];
+// ---- Kanji builder: pick the parts that make a kanji ----
+const KB_RECENT = [];
+function kbPool() { return Object.keys(KANJI_MNEMO).filter(k => KANJI_BY_CHAR[k] && new Set((KANJI_MNEMO[k].p || []).map(x => x[0])).size >= 2); }
+DRILL_VIEWS.build = () => {
+  if (!DR || DR.name !== "build") {
+    const pool = kbPool(), fresh = pool.filter(c => !KB_RECENT.includes(c)), k = rnd(fresh.length ? fresh : pool); KB_RECENT.push(k); if (KB_RECENT.length > 3) KB_RECENT.shift();
+    const parts = [...new Set(KANJI_MNEMO[k].p.map(x => x[0]))], names = {};
+    Object.values(KANJI_MNEMO).forEach(m => (m.p || []).forEach(([c, n]) => { names[c] = names[c] || n; }));
+    const others = shuffle(Object.keys(names).filter(c => !parts.includes(c))).slice(0, 4);
+    DR = { name: "build", k, parts, names, pool: shuffle([...parts, ...others]), sel: [] };
+  }
+  const q = DR, it = KANJI_BY_CHAR[q.k], m = KANJI_MNEMO[q.k];
+  const chips = q.pool.map(c => `<button class="kb-chip ${q.sel.includes(c) ? "on" : ""} ${q.done ? (q.parts.includes(c) ? "ok" : q.sel.includes(c) ? "bad" : "") : ""}" data-act="kbtog" data-c="${esc(c)}" ${q.done ? "disabled" : ""}><span class="jp">${esc(c)}</span><span class="small">${esc(q.names[c] || "")}</span></button>`).join("");
+  drillShell("build", `<div class="front"><div class="muted small">Which parts build the kanji meaning</div><div class="big-en"><b>${esc(it.m)}</b></div>${q.done ? `<div class="small muted"><span class="jp">${esc(it.on)}</span> · <span class="jp">${esc(it.kun)}</span></div>` : ""}
+    <div class="kb-pool">${chips}</div>${q.done ? "" : `<button class="btn big wide" data-act="kbgo" ${q.sel.length ? "" : "disabled"}>Check (${q.parts.length} parts)</button>`}</div>
+    ${q.done ? resultHTML(q.ok, `<span class="jp huge2" id="kbans">${esc(q.k)}</span> ${sayBtn(q.k)}`, `<div class="small">Parts: <span class="jp">${q.parts.map(esc).join(" + ")}</span></div><div class="mm-box"><div class="small">${esc(m.m)}</div>${m.r ? `<div class="small muted">Reading hook: ${esc(m.r)}</div>` : ""}</div>`) : ""}`);
+};
+ACTS.kbtog = d => { const q = DR; if (!q || q.done) return; const i = q.sel.indexOf(d.c); if (i >= 0) q.sel.splice(i, 1); else q.sel.push(d.c); render(); };
+ACTS.kbgo = () => { const q = DR; if (!q || q.done || !q.sel.length) return; q.ok = q.sel.length === q.parts.length && q.parts.every(c => q.sel.includes(c)); q.done = true; drillLog("build", q.ok); render(); };
 DRILL_VIEWS.sounds = () => {
   if (!DR || DR.name !== "sounds") {
     const pool = SOUND_PAIRS.filter(p => SND.f === "all" || p[0] === SND.f), p = rnd(pool.length ? pool : SOUND_PAIRS), side = Math.random() < 0.5 ? 0 : 1;
@@ -5286,13 +5604,28 @@ ACTS.importText = () => doImport($("#impText").value);
 function doImport(txt) {
   let b; try { b = JSON.parse(txt); } catch { return alert("That isn't valid JSON."); }
   if (!b || typeof b.cards !== "object") return alert("That doesn't look like an N5 Dojo progress file.");
-  const n = mergeState(b, !Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?"));
+  const take = !Object.keys(S.cards).length || confirm("Also use the settings (level, start/exam dates) from the imported file?");
+  const snap = JSON.stringify(S), custom0 = new Set(Object.keys(S.custom)); let n;
+  try { n = mergeState(b, take); }
+  catch (err) { // atomic: put everything back as it was
+    for (const id of Object.keys(S.custom)) if (!custom0.has(id)) delete ITEMS[id];
+    const old = JSON.parse(snap); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, old);
+    for (const id of Object.keys(S.custom)) if (ITEMS[id]) ITEMS[id].ctx = S.custom[id].ctx;
+    CUSTOM_BY_W = null; SURFACE = null; try { save(); } catch {} computeUnlocks(); applyTheme(); return alert("That file could not be imported (it is damaged). Nothing was changed.");
+  }
   alert(`Imported. ${n} cards updated.`); render();
 }
 /** Merge another device's progress into this one: the newer review of each card wins; logs, tests, tasks, drills and your own cards are combined. */
 function mergeState(b, takeSettings) {
   b = migrate(b); let n = 0;
-  for (const [id, c] of Object.entries(b.custom || {})) if (!S.custom[id]) { S.custom[id] = c; addCustom(c); }
+  for (const [id, c] of Object.entries(b.custom || {})) {
+    if (!c || typeof c !== "object") continue;
+    if (c.ctx) c.ctx = MINE.union([], c.ctx);
+    if (!S.custom[id]) { S.custom[id] = c; addCustom(c); }
+    else if (c.ctx && c.ctx.length) { S.custom[id].ctx = MINE.union(S.custom[id].ctx, c.ctx); if (ITEMS[id]) ITEMS[id].ctx = S.custom[id].ctx; }
+  }
+  S.mined = S.mined || {};
+  for (const [id, xs] of Object.entries(b.mined || {})) { const u = MINE.union(S.mined[id], xs); if (u.length) S.mined[id] = u; }
   for (const [id, c] of Object.entries(b.cards)) { const a = S.cards[id]; if (!a || (c.last || 0) > (a.last || 0)) { S.cards[id] = c; n++; } }
   for (const [d, Lg] of Object.entries(b.log || {})) { const a = S.log[d] || { r: 0, ok: 0, n: 0, sec: 0 }; S.log[d] = Object.assign({}, Lg, a, { r: Math.max(a.r, Lg.r || 0), ok: Math.max(a.ok, Lg.ok || 0), n: Math.max(a.n, Lg.n || 0), sec: Math.max(a.sec, Lg.sec || 0), dr: Math.max(a.dr || 0, Lg.dr || 0) }); }
   const ids = new Set(S.tests.map(t => t.id)); (b.tests || []).forEach(t => { if (!ids.has(t.id)) S.tests.push(t); }); S.tests.sort((x, y) => x.id - y.id);
@@ -5515,10 +5848,39 @@ function wSheet(w) {
     ${!ents.length && !v && !part ? `<p class="muted small">${n ? "Not in the dictionary. Often a name, a sound effect or slang." : "Not in the JLPT word list. The Android app has the full dictionary."}</p>` : ""}
     ${v ? `<div class="bar">${S.cards[v.id] ? `<span class="tag">In your cards · N${v.lv}</span>` : `<button class="btn" data-act="wadd" data-id="${esc(v.id)}">+ Add to my cards</button><span class="small muted">JLPT N${v.lv} word</span>`}</div>`
       : ents[0] && !customFor(kwKey(w)) ? `<div class="bar"><button class="btn" data-act="wcustom">+ Add to my cards</button><span class="small muted">not a JLPT list word</span></div>` : ""}
+    ${W.selCtx && !part && !/助/.test(w.pos) ? mineBarHTML(w, v, ents[0]) : ""}
     ${kwStatus(w) || (S.kw || {})[kwKey(w)] ? `<div class="bar small"><span class="muted">This word:</span>${[[1, "I know it"], [2, "Ignore (name, noise)"], [0, "Reset"]].map(([x, l]) => `<button class="pill sm ${((S.kw || {})[kwKey(w)] || 0) === x ? "on" : ""}" data-act="wkw" data-v="${x}">${l}</button>`).join("")}</div>` : ""}`;
   W.selEnt = ents[0] || null;
   sh.classList.add("open"); sh.scrollTop = 0; W.sel = w;
 }
+// "Save with sentence": keep the word together with the sentence it appeared in (W.selCtx, set by the tap handler of Reader, Watch, Music or a book)
+const mineTarget = (w, e) => { const head = e ? e[0][0] || e[1][0] : w.t, r = e ? e[1][0] || w.r || head : w.r || w.t; return { head, r, id: "c:" + hashId(head + "|" + r) }; };
+function mineBarHTML(w, v, e) {
+  const x = W.selCtx, sent = plainJa(x.sentence), long = [...sent].length > MINE.MAXLEN, t = mineTarget(w, e), tc = v ? null : S.custom[t.id] || customFor(kwKey(w)), have = v ? (S.mined[v.id] || []).some(c => c.k === hashId(sent)) : tc && (tc.ctx || []).some(c => c.k === hashId(sent));
+  const ask = !v && !e && !tc;
+  const msg = W.shMsg || (long ? "This sentence is over 120 characters, so only the word will be saved." : ""); W.shMsg = "";
+  return `<div class="bar mine-bar">${ask ? `<input id="shread" class="search jp" value="${esc(t.r)}" aria-label="Reading" placeholder="reading"><input id="shmean" class="search" aria-label="Meaning" placeholder="meaning in English" autocomplete="off">` : ""}
+    <button class="btn" data-act="wmine">${have ? "Saved with this sentence ✓" : "Save with sentence"}</button></div>${msg ? `<p class="small muted" id="shmsg">${esc(msg)}</p>` : ""}`;
+}
+ACTS.wmine = () => {
+  const w = W.sel, x = W.selCtx; if (!w || !x) return;
+  const v = wVocab(w), e = W.selEnt, t = mineTarget(w, e), long = [...plainJa(x.sentence)].length > MINE.MAXLEN;
+  const ctx = long ? null : { k: hashId(plainJa(x.sentence)), fu: x.fu, h: x.h, en: x.en || "", src: x.src || "", at: today() }; if (ctx && x.m) ctx.m = x.m;
+  if (long) W.shMsg = "This sentence is over 120 characters, so only the word was saved.";
+  if (v) { introduce(v.id); if (ctx) { S.mined = S.mined || {}; S.mined[v.id] = MINE.union(S.mined[v.id], [ctx]); } save(); }
+  else {
+    let c = S.custom[t.id] || customFor(kwKey(w));
+    if (!c) {
+      let r = t.r, m = e ? e.slice(3).map(y => y[2]).slice(0, 2).join("; ") : "";
+      if (!m) { const mi = $("#shmean"), ri = $("#shread"); m = mi ? mi.value.trim() : ""; if (ri && ri.value.trim()) r = ri.value.trim(); if (!m) { W.shMsg = "Type a meaning first (a dictionary isn't available here)."; wSheet(w); const f = $("#shmean"); if (f) f.focus(); return; } }
+      const id = "c:" + hashId(t.head + "|" + r);
+      c = S.custom[id]; if (!c) { saveCustom({ id, w: t.head, r, e: m, deck: "Words from shows", src: x.src || "", added: today() }); c = S.custom[id]; }
+    }
+    if (ctx) { c.ctx = MINE.union(c.ctx, [ctx]); if (ITEMS[c.id]) ITEMS[c.id].ctx = c.ctx; }
+    introduce(c.id); CUSTOM_BY_W = null; save();
+  }
+  wSheet(w); KW_REFRESH();
+};
 ACTS.wadd = d => { introduce(d.id); save(); wSheet(W.sel); KW_REFRESH(); };
 ACTS.wkw = d => { kwSet(kwKey(W.sel), +d.v); wSheet(W.sel); KW_REFRESH(); };
 // a word from the full dictionary (not on the JLPT lists) becomes one of your own cards
@@ -5545,7 +5907,7 @@ function wSaveLine(i, v) {
   }
   const b = $(`.wstar[data-save="${i}"]`); if (b) { const on = !!S.custom[id]; b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; }
 }
-ACTS.wclose = () => $("#wsheet").classList.remove("open");
+ACTS.wclose = () => { $("#wsheet").classList.remove("open"); W.selCtx = null; };
 // Auto-timing: decode the file's audio here on the device, keep the voice band (250–3500 Hz), measure loudness every 30 ms,
 // then let ALIGN place the lines on the stretches of speech. Nothing is uploaded.
 async function wAutoTime(url, lines, song) {
@@ -5766,7 +6128,7 @@ VIEWS.watch = () => {
     }
     const bl = e.target.closest(".blind .wl:not(.rev)"); if (bl) { bl.classList.add("rev"); return; } // hear first: the first tap only reveals the line
     const tk = e.target.closest("[data-w]");
-    if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }
+    if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); const ln = W.jp[i], nm = (wFile() || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, ""); W.selCtx = { sentence: ln.t, fu: W.words[i].map(x => [x.t, x.r || ""]), h: j, en: (W.enA || [])[i] || "", src: `${nm}${ln.s != null ? " · " + mmss(ln.s) : ""}`, m: ln.s != null && ln.e != null ? { kind: wMusic() ? "music" : "video", f: wFile(), s: ln.s, e: ln.e } : undefined }; wSheet(W.words[i][j]); return; }
     const en = e.target.closest(".en-blur .en"); if (en) { en.classList.toggle("rev"); return; }
     const l = e.target.closest(".wl"); if (l) { ACTS.wclose(); seek(+l.dataset.i); }
   });
@@ -5898,18 +6260,33 @@ const rdFind = id => RD_BUILTIN().find(x => x.id === id) || rdTexts().find(x => 
 /** Split text into sentences (keeps the ending punctuation); blank lines become paragraph breaks. */
 const rdSplit = text => String(text).replace(/\r/g, "").split(/\n\s*\n/).map(p => (p.replace(/\n/g, "").match(/[^。！？!?]+[。！？!?」』）)]*|[^。！？!?]+$/g) || []).map(x => x.trim()).filter(Boolean)).filter(p => p.length);
 let RD = null;
+// Known share of each passage in the list: computed lazily, kept in memory only (re-computed when your cards or marks change)
+let RD_SORT = false; const RD_COV = new Map();
+const rdStamp = () => `${Object.keys(S.cards).length}:${Object.keys(S.kw || {}).length}:${Object.values(S.log || {}).reduce((n, d) => n + (d.r || 0), 0)}:${WNLP ? 1 : 0}`;
+function rdCov(x) {
+  const st = rdStamp(), c = RD_COV.get(x.id); if (c && c.st === st) return c.cov;
+  const cov = kwStats(rdSplit(plainJa(x.text)).flat().map(t => wWords(t))).cov; RD_COV.set(x.id, { st, cov }); return cov;
+}
+const rdCovCell = x => { const c = RD_COV.get(x.id); return c && c.st === rdStamp() ? (c.cov.n ? `<span class="small">Known <b>${c.cov.pct}%</b></span>${covBar(c.cov)}` : `<span class="small muted">no words</span>`) : `<span class="small muted">…</span>`; };
+// sorts what is already computed (the idle fill below computes the rest and re-sorts as it goes); never computes passages itself
+const rdOrder = xs => { if (!RD_SORT) return xs; const st = rdStamp(); const it = xs.map(x => { const c = RD_COV.get(x.id); return { x, pct: c && c.st === st && c.cov.n ? c.cov.pct : undefined }; }); return MINE.readNextSort(it).map(o => o.x); };
 VIEWS.reader = id => {
   if (id) return rdOpen(decodeURIComponent(id));
-  RD = null; const mine = rdTexts(), lv = L();
+  RD = null; const mine = rdOrder(rdTexts()), lv = L();
   app().innerHTML = `<section class="card"><h2>Reader</h2>
     <p class="small muted">Paste any Japanese text (a news article, a graded reader, a manga chapter you typed) or open a passage below. Every word is coloured by whether you know it, tap one for its meaning, hear each sentence, and save sentences as cards. Reading time counts toward your day.</p>
     <form id="rdForm" class="setform"><label>Title <input name="t" class="search" placeholder="e.g. NHK Easy: weather" autocomplete="off"></label>
       <label>Japanese text <textarea name="x" class="jp" rows="6" required placeholder="Paste Japanese here"></textarea></label>
       <div class="bar"><button class="btn">Open in Reader</button><label class="btn ghost">Open a .txt file<input type="file" id="rdFile" accept=".txt,text/plain" hidden></label></div></form></section>
-  ${mine.length ? `<section class="card"><h2>Your texts</h2>${mine.map(x => `<div class="row"><a href="#reader/${encodeURIComponent(x.id)}" class="jp">${esc(x.title)}</a><span class="small muted">${fmtDate(x.added)}</span><span class="sp"></span><button class="btn ghost sm" data-act="rdDel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")}</section>` : ""}
-  <section class="card"><h2>Graded passages</h2><p class="small muted">Written for this app, N5 to N1. Choose Easier, Normal or Harder support when you open one.</p>
-    ${LEVELS.map(l => { const xs = RD_BUILTIN().filter(x => x.lv === l); return xs.length ? `<div class="row"><span class="tag">N${l}</span><span class="jp">${xs.map(x => `<a href="#reader/${x.id}">${esc(x.title)}</a>`).join(" · ")}</span></div>` : ""; }).join("")}</section>
+  ${mine.length ? `<section class="card"><h2>Your texts</h2>${mine.map(x => `<div class="row rdl-row"><a href="#reader/${encodeURIComponent(x.id)}" class="jp">${esc(x.title)}</a><span class="small muted">${fmtDate(x.added)}</span><span class="rdk" data-cov="${esc(x.id)}">${rdCovCell(x)}</span><span class="sp"></span><button class="btn ghost sm" data-act="rdDel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")}</section>` : ""}
+  <section class="card"><h2>Graded passages</h2><p class="small muted">Written for this app, N5 to N1. Choose Easier, Normal or Harder support when you open one. "Known" counts words you know or are learning; around 90% is comfortable.</p>
+    <div class="bar"><button class="pill sm tg ${RD_SORT ? "on" : ""}" data-act="rdSort" aria-pressed="${RD_SORT}">Read next</button><span class="small muted">${RD_SORT ? "Sorted: closest to 90% known first" : "Sort by how much you already know"}</span></div>
+    ${RD_SORT ? rdOrder(RD_BUILTIN()).map(x => `<div class="row rdl-row"><span class="tag">N${x.lv}</span><a href="#reader/${x.id}" class="jp">${esc(x.title)}</a><span class="rdk" data-cov="${x.id}">${rdCovCell(x)}</span></div>`).join("")
+      : LEVELS.map(l => { const xs = RD_BUILTIN().filter(x => x.lv === l); return xs.length ? `<div class="rdl-grp"><span class="tag">N${l}</span>${xs.map(x => `<div class="row rdl-row"><a href="#reader/${x.id}" class="jp">${esc(x.title)}</a><span class="rdk" data-cov="${x.id}">${rdCovCell(x)}</span></div>`).join("")}</div>` : ""; }).join("")}</section>
   <section class="card"><h2>Free things to read and listen to</h2><p class="small muted">For N${lv} and just below. Paste texts into the Reader; use Watch for videos with subtitle files.</p>${sourcesHTML(lv)}</section>`;
+  const pend = [...RD_BUILTIN(), ...rdTexts()].filter(x => !$(`[data-cov="${x.id}"]`) ? false : $(`[data-cov="${x.id}"]`).textContent === "…");
+  let did = 0; const fill = () => { if (!$("#rdForm")) return; const x = pend.shift(); if (!x) { if (did && RD_SORT) render(); return; } did++; rdCov(x); const el = $(`[data-cov="${x.id}"]`); if (el) el.innerHTML = rdCovCell(x); setTimeout(fill, 0); };
+  setTimeout(fill, 0);
   const f = $("#rdForm"), add = (title, text) => {
     if (!IS_JP.test(text)) return alert("That doesn't contain any Japanese.");
     const item = { id: "u" + hashId(text.slice(0, 2000) + Date.now()), title: title || text.replace(/\s+/g, "").slice(0, 16) + "…", text: text.slice(0, 60000), added: today() };
@@ -5918,6 +6295,7 @@ VIEWS.reader = id => {
   f.addEventListener("submit", e => { e.preventDefault(); add(f.t.value.trim(), f.x.value.trim()); });
   $("#rdFile").addEventListener("change", async e => { const file = e.target.files[0]; if (file) add(file.name.replace(/\.[^.]+$/, ""), (await file.text()).trim()); });
 };
+ACTS.rdSort = () => { RD_SORT = !RD_SORT; render(); };
 ACTS.rdDel = d => { if (confirm("Delete this text?")) { rdSave(rdTexts().filter(x => x.id !== d.id)); render(); } };
 // support: easy = furigana on every kanji, English shown, slower audio; normal = furigana only on kanji you haven't learned; hard = no furigana, no colours, no English
 function rdOpen(id) {
@@ -5954,7 +6332,7 @@ function rdOpen(id) {
   box.addEventListener("click", e => {
     const p = e.target.closest("[data-rp]"); if (p) { reading = false; sayLine(+p.dataset.rp); return; }
     const sv = e.target.closest("[data-rsave]"); if (sv) { rdSaveSent(+sv.dataset.rsave, doc); draw(); return; }
-    const tk = e.target.closest("[data-w]"); if (tk) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(RD.flat[li][j]); }
+    const tk = e.target.closest("[data-w]"); if (tk) { const [li, j] = tk.dataset.w.split(".").map(Number); const ws = RD.flat[li]; W.selCtx = { sentence: RD.sents[li], fu: ws.map(x => [x.t, x.r || ""]), h: j, en: "", src: doc.title }; wSheet(ws[j]); }
   });
   activeTimer("r", () => !!$("#rdtext") && RD && RD.id === id);
 }
@@ -6659,14 +7037,14 @@ VIEWS.book = async id => {
   if (a && audio) { const u = URL.createObjectURL(audio); BK_URLS.push(u); a.src = u; a.playbackRate = S.settings.bkRate || 1; }
   const pageAt = t => { let p = 0; (b.times || []).forEach((s, i) => { if (t + 0.05 >= s) p = i; }); return p; };
   const endOf = p => (b.times[p + 1] != null ? b.times[p + 1] : Infinity);
-  let words = [];
+  let words = [], bsents = [];
   const show = async p => {
     BK.page = Math.max(0, Math.min(b.pages - 1, p)); $("#bkp").textContent = `Page ${BK.page + 1} / ${b.pages}`;
     if (!BK.imgs[BK.page]) { const blob = await clipGet(`${id}:p${BK.page}`); if (blob) { BK.imgs[BK.page] = URL.createObjectURL(blob); BK_URLS.push(BK.imgs[BK.page]); } }
     if (img) img.src = BK.imgs[BK.page] || "";
     const t = b.text[BK.page] || "", box = $("#bktext"); if (!box) return;
     if (!t) { box.innerHTML = ""; return; }
-    const sents = rdSplit(t).flat(); words = sents.map(x => wWords(x)); const st = kwStats(words), known = knownSets().kanji;
+    const sents = bsents = rdSplit(t).flat(); words = sents.map(x => wWords(x)); const st = kwStats(words), known = knownSets().kanji;
     box.innerHTML = sents.map((s, li) => `<span class="rs">${words[li].map((w, j) => rdTok(w, li, j, st.per[li] ? st.per[li][j] : null, "normal", known)).join("")}</span>`).join("");
   };
   KW_REFRESH = () => show(BK.page);
@@ -6679,7 +7057,7 @@ VIEWS.book = async id => {
   };
   $(".bkcard").addEventListener("click", e => {
     const t = e.target.closest("[data-bk]"); const tk = e.target.closest("[data-w]");
-    if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(words[li][j]); return; }
+    if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); W.selCtx = { sentence: bsents[li], fu: words[li].map(x => [x.t, x.r || ""]), h: j, en: "", src: b.title }; wSheet(words[li][j]); return; }
     if (!t) return;
     const k = t.dataset.bk;
     if (k === "pp") { if (a.paused) { BK.stopAt = null; a.play().catch(() => {}); } else a.pause(); return; }

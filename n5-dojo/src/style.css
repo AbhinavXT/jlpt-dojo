@@ -305,11 +305,7 @@ ul.days li.today{background:color-mix(in srgb,var(--accent) 10%,transparent);fon
 .lockline{display:block;margin-top:4px;color:var(--muted)}.lockline .mbar{margin-top:4px}
 .tag.okt{background:color-mix(in srgb,var(--ok) 15%,var(--surface2));color:var(--ok)}
 .t-custom{color:var(--mid)}
-.pitch{margin:4px 0}.pitch .jp{font-size:18px;letter-spacing:1px}
-.pitch .jp span{display:inline-block;padding:2px 1px 0;border-top:2px solid transparent;border-bottom:2px solid transparent}
-.pitch .hi{border-top-color:var(--accent)!important}.pitch .lo{border-bottom-color:var(--muted)!important}
-.pitch .ch{border-left:2px solid var(--muted)}.pitch .dn{border-right:2px solid var(--accent)}
-.pitch .pt{color:var(--muted);font-size:.8em}
+.pitch{margin:4px 0}
 .winfo{margin:4px 0}
 .mic{border:1px solid var(--line);background:var(--surface2);border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:15px;vertical-align:middle;margin-left:4px}
 .mic.on,.btn.on{animation:pulse 1s infinite;border-color:var(--bad)}
@@ -333,7 +329,7 @@ table.exam td{vertical-align:top}
 .blind .wl:not(.rev) .toks,.blind .wl:not(.rev) .en{filter:blur(7px)}
 .kwp{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
 .kwp summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.covbar{display:inline-flex;width:120px;height:8px;border-radius:4px;background:#e07b2a55;overflow:hidden;vertical-align:middle}
+.covbar{display:inline-flex;width:120px;height:8px;border-radius:4px;background:var(--surface2);background:color-mix(in srgb,var(--bad) 35%,var(--surface2));overflow:hidden;vertical-align:middle}
 .covbar .kk{background:var(--ok)}.covbar .kl{background:var(--mid)}
 .kwlist{max-height:260px;overflow:auto;margin-top:6px}
 .kwrow{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -357,6 +353,16 @@ table.exam td{vertical-align:top}
 .chart.im{grid-template-columns:repeat(14,1fr)}.chart.im span{background:var(--grammar)}
 /* ---- hands-free ---- */
 .hfstage{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;margin:12px 0}
+/* ---- pitch contour, grammar compare, kanji builder ---- */
+.pcv{display:block;max-width:100%;height:auto;overflow:visible}.pcv line{stroke:var(--accent);stroke-width:2}.pcv line.dn{stroke:var(--bad);stroke-width:3}
+.pcv circle{fill:var(--accent)}.pcv circle.pt{fill:none;stroke:var(--muted);stroke-width:1.5}.pcv text{font-size:13px;fill:currentColor;font-family:var(--jp)}.pcv text.pt{fill:var(--muted)}
+.gv-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.gv-row{margin:6px 0;font-size:14px}.gv-ex{font-size:15px;margin-top:2px;color:var(--text)}
+.gv-warn{margin:8px 0;padding:8px 10px;border-radius:10px;font-size:14px;border-left:3px solid var(--bad);background:var(--surface2);background:color-mix(in srgb,var(--bad) 10%,var(--surface2))}
+.kb-pool{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;justify-content:center}
+.kb-chip{display:flex;flex-direction:column;align-items:center;min-width:64px;max-width:44%;padding:6px 10px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.kb-chip .jp{font-size:26px}.kb-chip .small{color:var(--muted);overflow-wrap:anywhere;text-align:center}
+.kb-chip.on{border-color:var(--accent);background:var(--surface2)}.kb-chip.ok{border-color:var(--ok)}.kb-chip.bad{border-color:var(--bad)}
 /* ---- pitch drill ---- */
 .pitchsvg{width:100%;max-width:420px;display:block;margin:10px auto 0}
 .pitchsvg rect{fill:var(--surface2)}.pitchsvg rect.odd{fill:var(--surface)}
@@ -542,3 +548,14 @@ select{text-overflow:ellipsis}
 .st-jp{font-size:19px;line-height:1.9}
 .st-key{padding:10px 12px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
 .snd-opt{width:100%}
+
+/* sentences saved with words; Reader list known share */
+.mine-hl{background:var(--accent);color:var(--accent-ink);border-radius:4px;padding:0 2px}
+.mine-back{margin-top:8px;text-align:left}
+.mine-bar{flex-wrap:wrap}.mine-bar .search{flex:1 1 120px;min-width:0}
+.rdl-row{flex-wrap:wrap;gap:6px 10px}.rdl-row>a{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.rdl-grp{display:block;padding-top:6px}
+.rdk{display:inline-flex;align-items:center;gap:6px}
+
+.pitch .ptype{margin-top:2px}
+.exs+.exs{margin-top:8px}

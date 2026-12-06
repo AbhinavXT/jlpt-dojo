@@ -113,18 +113,33 @@ const rdFind = id => RD_BUILTIN().find(x => x.id === id) || rdTexts().find(x => 
 /** Split text into sentences (keeps the ending punctuation); blank lines become paragraph breaks. */
 const rdSplit = text => String(text).replace(/\r/g, "").split(/\n\s*\n/).map(p => (p.replace(/\n/g, "").match(/[^。！？!?]+[。！？!?」』）)]*|[^。！？!?]+$/g) || []).map(x => x.trim()).filter(Boolean)).filter(p => p.length);
 let RD = null;
+// Known share of each passage in the list: computed lazily, kept in memory only (re-computed when your cards or marks change)
+let RD_SORT = false; const RD_COV = new Map();
+const rdStamp = () => `${Object.keys(S.cards).length}:${Object.keys(S.kw || {}).length}:${Object.values(S.log || {}).reduce((n, d) => n + (d.r || 0), 0)}:${WNLP ? 1 : 0}`;
+function rdCov(x) {
+  const st = rdStamp(), c = RD_COV.get(x.id); if (c && c.st === st) return c.cov;
+  const cov = kwStats(rdSplit(plainJa(x.text)).flat().map(t => wWords(t))).cov; RD_COV.set(x.id, { st, cov }); return cov;
+}
+const rdCovCell = x => { const c = RD_COV.get(x.id); return c && c.st === rdStamp() ? (c.cov.n ? `<span class="small">Known <b>${c.cov.pct}%</b></span>${covBar(c.cov)}` : `<span class="small muted">no words</span>`) : `<span class="small muted">…</span>`; };
+// sorts what is already computed (the idle fill below computes the rest and re-sorts as it goes); never computes passages itself
+const rdOrder = xs => { if (!RD_SORT) return xs; const st = rdStamp(); const it = xs.map(x => { const c = RD_COV.get(x.id); return { x, pct: c && c.st === st && c.cov.n ? c.cov.pct : undefined }; }); return MINE.readNextSort(it).map(o => o.x); };
 VIEWS.reader = id => {
   if (id) return rdOpen(decodeURIComponent(id));
-  RD = null; const mine = rdTexts(), lv = L();
+  RD = null; const mine = rdOrder(rdTexts()), lv = L();
   app().innerHTML = `<section class="card"><h2>Reader</h2>
     <p class="small muted">Paste any Japanese text (a news article, a graded reader, a manga chapter you typed) or open a passage below. Every word is coloured by whether you know it, tap one for its meaning, hear each sentence, and save sentences as cards. Reading time counts toward your day.</p>
     <form id="rdForm" class="setform"><label>Title <input name="t" class="search" placeholder="e.g. NHK Easy: weather" autocomplete="off"></label>
       <label>Japanese text <textarea name="x" class="jp" rows="6" required placeholder="Paste Japanese here"></textarea></label>
       <div class="bar"><button class="btn">Open in Reader</button><label class="btn ghost">Open a .txt file<input type="file" id="rdFile" accept=".txt,text/plain" hidden></label></div></form></section>
-  ${mine.length ? `<section class="card"><h2>Your texts</h2>${mine.map(x => `<div class="row"><a href="#reader/${encodeURIComponent(x.id)}" class="jp">${esc(x.title)}</a><span class="small muted">${fmtDate(x.added)}</span><span class="sp"></span><button class="btn ghost sm" data-act="rdDel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")}</section>` : ""}
-  <section class="card"><h2>Graded passages</h2><p class="small muted">Written for this app, N5 to N1. Choose Easier, Normal or Harder support when you open one.</p>
-    ${LEVELS.map(l => { const xs = RD_BUILTIN().filter(x => x.lv === l); return xs.length ? `<div class="row"><span class="tag">N${l}</span><span class="jp">${xs.map(x => `<a href="#reader/${x.id}">${esc(x.title)}</a>`).join(" · ")}</span></div>` : ""; }).join("")}</section>
+  ${mine.length ? `<section class="card"><h2>Your texts</h2>${mine.map(x => `<div class="row rdl-row"><a href="#reader/${encodeURIComponent(x.id)}" class="jp">${esc(x.title)}</a><span class="small muted">${fmtDate(x.added)}</span><span class="rdk" data-cov="${esc(x.id)}">${rdCovCell(x)}</span><span class="sp"></span><button class="btn ghost sm" data-act="rdDel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")}</section>` : ""}
+  <section class="card"><h2>Graded passages</h2><p class="small muted">Written for this app, N5 to N1. Choose Easier, Normal or Harder support when you open one. "Known" counts words you know or are learning; around 90% is comfortable.</p>
+    <div class="bar"><button class="pill sm tg ${RD_SORT ? "on" : ""}" data-act="rdSort" aria-pressed="${RD_SORT}">Read next</button><span class="small muted">${RD_SORT ? "Sorted: closest to 90% known first" : "Sort by how much you already know"}</span></div>
+    ${RD_SORT ? rdOrder(RD_BUILTIN()).map(x => `<div class="row rdl-row"><span class="tag">N${x.lv}</span><a href="#reader/${x.id}" class="jp">${esc(x.title)}</a><span class="rdk" data-cov="${x.id}">${rdCovCell(x)}</span></div>`).join("")
+      : LEVELS.map(l => { const xs = RD_BUILTIN().filter(x => x.lv === l); return xs.length ? `<div class="rdl-grp"><span class="tag">N${l}</span>${xs.map(x => `<div class="row rdl-row"><a href="#reader/${x.id}" class="jp">${esc(x.title)}</a><span class="rdk" data-cov="${x.id}">${rdCovCell(x)}</span></div>`).join("")}</div>` : ""; }).join("")}</section>
   <section class="card"><h2>Free things to read and listen to</h2><p class="small muted">For N${lv} and just below. Paste texts into the Reader; use Watch for videos with subtitle files.</p>${sourcesHTML(lv)}</section>`;
+  const pend = [...RD_BUILTIN(), ...rdTexts()].filter(x => !$(`[data-cov="${x.id}"]`) ? false : $(`[data-cov="${x.id}"]`).textContent === "…");
+  let did = 0; const fill = () => { if (!$("#rdForm")) return; const x = pend.shift(); if (!x) { if (did && RD_SORT) render(); return; } did++; rdCov(x); const el = $(`[data-cov="${x.id}"]`); if (el) el.innerHTML = rdCovCell(x); setTimeout(fill, 0); };
+  setTimeout(fill, 0);
   const f = $("#rdForm"), add = (title, text) => {
     if (!IS_JP.test(text)) return alert("That doesn't contain any Japanese.");
     const item = { id: "u" + hashId(text.slice(0, 2000) + Date.now()), title: title || text.replace(/\s+/g, "").slice(0, 16) + "…", text: text.slice(0, 60000), added: today() };
@@ -133,6 +148,7 @@ VIEWS.reader = id => {
   f.addEventListener("submit", e => { e.preventDefault(); add(f.t.value.trim(), f.x.value.trim()); });
   $("#rdFile").addEventListener("change", async e => { const file = e.target.files[0]; if (file) add(file.name.replace(/\.[^.]+$/, ""), (await file.text()).trim()); });
 };
+ACTS.rdSort = () => { RD_SORT = !RD_SORT; render(); };
 ACTS.rdDel = d => { if (confirm("Delete this text?")) { rdSave(rdTexts().filter(x => x.id !== d.id)); render(); } };
 // support: easy = furigana on every kanji, English shown, slower audio; normal = furigana only on kanji you haven't learned; hard = no furigana, no colours, no English
 function rdOpen(id) {
@@ -169,7 +185,7 @@ function rdOpen(id) {
   box.addEventListener("click", e => {
     const p = e.target.closest("[data-rp]"); if (p) { reading = false; sayLine(+p.dataset.rp); return; }
     const sv = e.target.closest("[data-rsave]"); if (sv) { rdSaveSent(+sv.dataset.rsave, doc); draw(); return; }
-    const tk = e.target.closest("[data-w]"); if (tk) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(RD.flat[li][j]); }
+    const tk = e.target.closest("[data-w]"); if (tk) { const [li, j] = tk.dataset.w.split(".").map(Number); const ws = RD.flat[li]; W.selCtx = { sentence: RD.sents[li], fu: ws.map(x => [x.t, x.r || ""]), h: j, en: "", src: doc.title }; wSheet(ws[j]); }
   });
   activeTimer("r", () => !!$("#rdtext") && RD && RD.id === id);
 }

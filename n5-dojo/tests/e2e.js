@@ -302,6 +302,16 @@ const errs = [];
   const full = await ev(() => JSON.stringify(S));
   await p2.goto(URL + "#settings"); await p2.fill("#impText", full); await p2.click("[data-act=importText]");
   if (!(await p2.evaluate(id => !!S.custom[id] && ITEMS[id] && ITEMS[id].type === "custom", cid))) throw new Error("import should bring custom cards");
+  // grammar contrasts, pitch contour, kanji builder
+  await go("#browse/grammar/5"); await p.evaluate(() => document.querySelectorAll("details").forEach(d => (d.open = true)));
+  if (!(await p.evaluate(() => [...document.querySelectorAll(".gv-box")].some(b => /Compare/.test(b.textContent) && b.querySelector(".jp") && b.querySelector(".gv-ex")) && /Common mistake/.test(document.body.textContent)))) throw new Error("grammar browse should show Compare blocks and a Common mistake callout");
+  await ev(() => { LESSON = ["v:学生|がくせい"]; go("#lesson"); }); await p.waitForSelector("#app .pitch svg.pcv");
+  if ((await p.evaluate(() => document.querySelectorAll(".pitch svg.pcv circle").length)) !== 5) throw new Error("がくせい pitch drawing should have 4 morae + particle dots");
+  await go("#drills/build"); await p.waitForSelector(".kb-chip");
+  await p.evaluate(() => { DR.parts.forEach(c => document.querySelector(`.kb-chip[data-c="${c}"]`).click()); });
+  await p.click('[data-act="kbgo"]'); await p.waitForSelector(".mm-box");
+  if (!(await p.evaluate(() => DR.ok && /ok/.test(document.querySelector(".ans").className) && document.querySelector("#kbans").textContent === DR.k))) throw new Error("kanji builder: the right parts should be marked correct and reveal the kanji");
+  log("grammar Compare + Common mistake, pitch contour SVG, kanji builder drill");
   log("v5: More tab, My cards + deck review, saved lyric line, weak-spot focus drills, Say it, stats, exam format, reminder .ics, pitch + verb forms, custom-card import");
 
   // 8d. v2.2: word knowledge in Watch, Reader, hands-free, pitch drill, conversation partner, typed grammar, streak freeze, immersion time
@@ -327,6 +337,41 @@ const errs = [];
   await ev(() => (window.__spoken = [])); await p.click("[data-rd=all]"); await p.waitForFunction(() => window.__spoken.length >= 3, null, { timeout: 8000 });
   await shot("25-reader");
   await go("#reader/b0"); if (!(await p.$("#rdtext .tok"))) throw new Error("built-in passage in reader");
+  // sentence cards: save a word with its sentence, see it highlighted in a review, keep it through export -> import
+  await go("#reader"); await p.fill("#rdForm [name=t]", "ぽぽ"); await p.fill("#rdForm [name=x]", "ぽぽんたは 走ります。"); await p.click("#rdForm button");
+  await p.waitForSelector("#rdtext .rs"); await p.click("#rdtext .tok[data-w]"); await p.waitForSelector("#wsheet.open [data-act=wmine]");
+  if (await p.$("#shmean")) { await p.fill("#shmean", "test meaning"); }
+  await p.click("[data-act=wmine]"); await p.waitForTimeout(100);
+  const mid = await ev(() => { const c = Object.values(S.custom).find(x => x.ctx && x.ctx.length); return c ? c.id : null; });
+  if (!mid || !(await ev(i => S.cards[i] && S.custom[i].ctx[0].fu.length > 0 && S.custom[i].ctx[0].src === "ぽぽ", mid))) throw new Error("save with sentence: " + mid);
+  await ev(i => { startSession([i], "learn"); }, mid); await p.waitForSelector(".sentence mark.mine-hl");
+  await p.click("[data-act=flip]"); await p.waitForSelector(".mine-back");
+  if (!(await ev(() => window.__spoken.length > 0))) throw new Error("sentence audio on flip");
+  const ctxState = await ev(() => JSON.stringify(S));
+  const c3 = await b.newContext({ viewport: { width: 420, height: 900 } }); await c3.addInitScript(fakeVoice);
+  const p3 = await c3.newPage(); p3.on("dialog", d => d.accept()); p3.on("pageerror", e => errs.push("p3: " + e.message));
+  await p3.goto(URL + "#settings");
+  await p3.evaluate(([i, st]) => { const c = JSON.parse(st).custom[i]; const mine = Object.assign({}, c, { ctx: [{ k: "zz", fu: [["別", "べつ"]], h: 0, en: "", src: "other", at: "2000-01-01" }] }); S.custom[i] = mine; addCustom(mine); S.cards[i] = { due: today(), ivl: 9, s: 9, d: 5, reps: 5, lapses: 0, last: Date.now() + 1e9, lastDay: today(), added: today() }; save(); }, [mid, ctxState]);
+  await p3.fill("#impText", ctxState); await p3.click("[data-act=importText]"); await p3.waitForTimeout(200);
+  const merged = await p3.evaluate(i => ({ n: S.custom[i].ctx.length, ks: S.custom[i].ctx.map(x => x.k), reps: S.cards[i].reps, it: ITEMS[i].ctx.length }), mid);
+  if (merged.n !== 2 || !merged.ks.includes("zz") || merged.reps !== 5 || merged.it !== 2) throw new Error("import merge of sentences: " + JSON.stringify(merged));
+  await c3.close(); await go("#reader");
+  // built-in word: sentence goes to S.mined, no second card
+  const bid = "v:食べる|たべる"; await ev(i => { introduce(i); save(); }, bid);
+  await go("#reader/b0"); await p.waitForSelector("#wsheet", { state: "attached" });
+  await ev(() => { const w = wWords("食べる")[0]; W.sel = w; W.selCtx = { sentence: "毎日 食べます。", fu: [["毎日", "まいにち"], ["食べる", "たべる"]], h: 1, en: "I eat every day.", src: "test" }; wSheet(w); });
+  if (await p.$("#shmean")) throw new Error("built-in word should not ask for a meaning");
+  await p.click("[data-act=wmine]");
+  if (!(await ev(i => (S.mined[i] || []).length === 1 && !Object.values(S.custom).some(c => c.w === "食べる"), bid))) throw new Error("built-in word should be mined without a duplicate card");
+  await ev(i => { startSession([i], "learn"); }, bid); await p.click("[data-act=flip]"); await p.waitForSelector(".exs mark.mine-hl");
+  // Reader list: Known % and the Read next sort
+  await go("#reader"); await p.waitForFunction(() => document.querySelectorAll(".rdk b").length > 3, null, { timeout: 15000 });
+  await p.click("[data-act=rdSort]"); await p.waitForTimeout(300);
+  const pcts = await ev(() => [...document.querySelectorAll(".rdl-row:has(> .tag) .rdk b")].map(b => parseInt(b.textContent)));
+  const wantOrd = await ev(l => MINE.readNextSort(l.map(pct => ({ pct }))).map(x => x.pct), pcts);
+  if (pcts.length < 5 || JSON.stringify(pcts) !== JSON.stringify(wantOrd)) throw new Error("read-next order " + pcts.join());
+  log(`sentence cards: saved with sentence, highlighted in review, kept through import; Reader list Known % (${pcts.length} shown) and Read next sort`);
+  await p.click("[data-act=rdSort]");
   // hands-free review (fake voices end at once): English prompt, Japanese answer, a mark, stop
   await ev(() => { S.settings.hf = { mode: "speak", gap: 2, mic: false, sent: false }; save(); window.__spoken = []; });
   await go("#handsfree"); await p.click("#hfForm button"); await p.waitForSelector(".hf");
@@ -474,16 +519,108 @@ const errs = [];
     if (!/Line 3 now starts/.test(await q.textContent("#wfixnote"))) throw new Error("fix timing should say what moved");
     await bw.close(); log(`Watch: Auto-time placed 4 lines on the speech (${cues.map(c => c[0]).join(", ")} s); one Fix-timing tap moved line 3 and after`);
   }
+  // ---- v2.8 acceptance checks: import rollback + idempotence, kanji builder, grammar Compare, pitch approx label, story stop, phone layout ----
+  {
+    const c4 = await b.newContext({ viewport: { width: 420, height: 900 } }); await c4.addInitScript(fakeVoice);
+    const p4 = await c4.newPage(); p4.on("dialog", d => d.accept()); p4.on("pageerror", e => errs.push("p4: " + e.message));
+    await p4.goto(URL + "#settings");
+    const canon = () => p4.evaluate(() => { const srt = v => Array.isArray(v) ? v.map(srt) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, srt(v[k])])) : v; return JSON.stringify(srt({ cards: S.cards, custom: S.custom, mined: S.mined, items: Object.keys(ITEMS).filter(k => ITEMS[k].type === "custom").sort() })); });
+    const full4 = () => p4.evaluate(() => { const srt = v => Array.isArray(v) ? v.map(srt) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, srt(v[k])])) : v; return JSON.stringify(srt(S)); });
+    const imp = async obj => { await p4.fill("#impText", typeof obj === "string" ? obj : JSON.stringify(obj)); await p4.click("[data-act=importText]"); await p4.waitForTimeout(150); };
+    const ctxA = (k, at) => ({ k, fu: [["基", "もと"]], h: 0, en: "", src: "s", at });
+    const card = (last) => ({ due: "2026-12-01", ivl: 3, s: 3, d: 5, reps: 2, lapses: 0, last, lastDay: "2026-11-01", added: "2026-11-01" });
+    await p4.evaluate(([cx, cd]) => { const c = { id: "c:base", w: "基", r: "もと", e: "base", ctx: [cx] }; S.custom[c.id] = c; addCustom(c); S.cards[c.id] = cd; S.mined["v:食べる|たべる"] = [cx]; save(); }, [ctxA("a", "2026-01-01"), card(1000)]);
+    const before = await canon();
+    // 1a. merging throws part-way (a null card after a valid custom card and mined sentence were already merged): everything is put back
+    await imp({ v: 3, cards: { "zz:bad": null }, custom: { "c:new": { id: "c:new", w: "新", r: "しん", e: "new", ctx: [ctxA("n", "2026-02-01")] } }, mined: { "v:new|x": [ctxA("q", "2026-02-01")] }, log: { "2026-01-01": null } });
+    if ((await canon()) !== before) throw new Error("import rollback: a failing merge changed cards/custom/mined");
+    if (await p4.evaluate(() => !!ITEMS["c:new"] || !!S.custom["c:new"])) throw new Error("import rollback: a half-imported custom card was left behind");
+    // 1b. malformed entries are dropped, the valid parts still merge
+    await imp({ v: 3, cards: { "c:base": card(5), "ok:1": card(2000) }, custom: { "c:base": { id: "c:base", w: "基", r: "もと", e: "base", ctx: "oops" }, "c:n2": { id: "c:n2", w: "二", r: "に", e: "two", ctx: "oops" } },
+      mined: { "v:y|y": [null, 5], "v:食べる|たべる": [null, 5, ctxA("m2", "2026-03-01")] } });
+    const m = await p4.evaluate(() => ({ ok1: !!S.cards["ok:1"], baseCtx: S.custom["c:base"].ctx.length, n2: !!S.custom["c:n2"] && Array.isArray(S.custom["c:n2"].ctx || []), y: S.mined["v:y|y"], mk: (S.mined["v:食べる|たべる"] || []).map(x => x.k).sort(), baseLast: S.cards["c:base"].last }));
+    if (!m.ok1 || m.baseCtx !== 1 || !m.n2 || (m.y && m.y.length) || m.mk.join() !== "a,m2") throw new Error("import with malformed entries should drop only the bad parts: " + JSON.stringify(m));
+    // 2. the same valid backup twice gives an identical state
+    const good = { v: 3, settings: {}, cards: { "v:aa|bb": card(3000) }, custom: { "c:v2": { id: "c:v2", w: "二", r: "に", e: "two", ctx: [ctxA("v", "2026-04-01")] } }, mined: { "v:cc|dd": [ctxA("w", "2026-04-02")] }, log: { "2026-01-02": { r: 5, ok: 4, n: 1, sec: 30 } }, tests: [{ id: 7, date: "2026-01-02" }], tasks: { t1: true }, drills: { conj: { n: 3, ok: 2 } }, read: {}, guide: {}, weak: { "kana:あ": "101" } };
+    await imp(good); const once = await full4(); await imp(good); const twice = await full4();
+    if (once !== twice) throw new Error("importing the same backup twice changed the state the second time");
+    if (!(await p4.evaluate(() => !!S.cards["v:aa|bb"] && !!S.custom["c:v2"]))) throw new Error("valid backup was not merged");
+    await c4.close();
+    log("import: failing merge rolls back everything, malformed entries dropped while valid parts merge, same backup twice is idempotent");
+
+    // 3. Kanji builder
+    await go("#drills/build"); await p.waitForSelector(".kb-chip");
+    const kb = await ev(() => {
+      const bad = [], seen = new Set(); const click = c => document.querySelector(`.kb-chip[data-c="${c}"]`).click();
+      for (let i = 0; i < 20; i++) {
+        DR = null; render(); const k = DR.k, parts = DR.parts.slice(); seen.add(k);
+        if (new Set(KANJI_MNEMO[k].p.map(x => x[0])).size < 2 || parts.length < 2) bad.push(`${k}: fewer than 2 parts`);
+        if (!parts.every(c => DR.pool.includes(c))) bad.push(`${k}: a part is missing from the choices`);
+        const d0 = S.drills.build ? { n: S.drills.build.n, ok: S.drills.build.ok } : { n: 0, ok: 0 };
+        if (i % 3 === 0) { const w = DR.pool.find(c => !parts.includes(c)); click(w); document.querySelector('[data-act="kbgo"]').click(); if (DR.ok !== false) bad.push(`${k}: a wrong part was accepted`); if (!document.querySelector(`.kb-chip[data-c="${w}"].bad`)) bad.push(`${k}: wrong chip not marked`); const dd = S.drills.build; if (dd.ok !== d0.ok || dd.n !== d0.n + 1) bad.push(`${k}: wrong answer scored as correct`); }
+        else if (i % 3 === 1) { parts.slice(0, -1).forEach(click); document.querySelector('[data-act="kbgo"]').click(); if (DR.ok !== false) bad.push(`${k}: an incomplete set was accepted`); const dd = S.drills.build; if (dd.ok !== d0.ok) bad.push(`${k}: incomplete set scored as correct`); }
+        else { parts.slice().reverse().forEach(click); document.querySelector('[data-act="kbgo"]').click(); if (DR.ok !== true) bad.push(`${k}: the right set in reverse order was rejected`); const dd = S.drills.build; if (dd.ok !== d0.ok + 1) bad.push(`${k}: correct answer not scored`); }
+      }
+      return { bad, kinds: seen.size };
+    });
+    if (kb.bad.length) throw new Error("kanji builder: " + kb.bad.join("; "));
+    log(`kanji builder: 20 rounds, wrong/incomplete sets marked wrong and unscored, right set accepted in any order, only 2+ part kanji (${kb.kinds} different)`);
+
+    // 4. Grammar Compare / Common mistake
+    const gv = await ev(() => {
+      const gs = Object.values(ITEMS).filter(i => i.type === "grammar"), has = gs.filter(i => GRAMMAR_VS[i.p]), none = gs.find(i => !GRAMMAR_VS[i.p]);
+      const withVs = has.find(i => (GRAMMAR_VS[i.p].vs || []).length), withWarn = has.find(i => GRAMMAR_VS[i.p].warn);
+      const html = i => (i ? grammarCard(i, true) : "");
+      return { cmp: !!withVs && /Compare/.test(html(withVs)), warn: !!withWarn && /Common mistake/.test(html(withWarn)), noneCmp: !none || /Compare/.test(html(none)), noneWarn: !none || /Common mistake/.test(html(none)), hasN: has.length, none: none && none.p };
+    });
+    if (!gv.cmp || !gv.warn || gv.noneCmp || gv.noneWarn || gv.hasN < 5) throw new Error("grammar Compare/mistake: " + JSON.stringify(gv));
+    log(`grammar: points with a contrast show Compare + Common mistake; "${gv.none}" (no contrast) shows neither`);
+
+    // 5. Pitch: hand-written N5 list is labelled approximate, dictionary data is not
+    const pt = await ev(() => {
+      const vs = Object.values(ITEMS).filter(i => i.type === "vocab" && i.lv === 5);
+      const dict = vs.find(i => PITCH[`${i.w}|${i.r}`] !== undefined && pitchHTML(i)), own = vs.find(i => PITCH[`${i.w}|${i.r}`] === undefined && pitchHTML(i));
+      return { dict: dict ? [dict.w, /\(approx\.\)/.test(pitchHTML(dict))] : null, own: own ? [own.w, /\(approx\.\)/.test(pitchHTML(own))] : null };
+    });
+    if (!pt.dict || pt.dict[1]) throw new Error("pitch: a dictionary (PITCH) word must not say approx: " + JSON.stringify(pt));
+    if (pt.own && !pt.own[1]) throw new Error("pitch: a word only in the hand-written N5 list must say (approx.): " + JSON.stringify(pt));
+    if (!pt.own) throw new Error("pitch: no N5 word found that is only in PITCH_N5 (check cannot run)");
+    log(`pitch: ${pt.own[0]} (N5 list only) is labelled approx., ${pt.dict[0]} (dictionary) is not`);
+
+    // 6. Story: Play all, then leave the page: playback stops and Stop is not stuck on return
+    await go("#story/s01"); await p.waitForSelector("[data-act=stplay]");
+    await ev(() => { speechSynthesis.speak = u => { window.__spoken.push(u.text); }; }); // never finishes on its own
+    await p.click("[data-act=stplay]:not([data-slow])"); await p.waitForFunction(() => ST.on);
+    if (await p.evaluate(() => document.querySelector("#stStop").hidden)) throw new Error("story: Stop should show while playing");
+    await go("#today"); await p.waitForTimeout(100);
+    if (await ev(() => ST.on)) throw new Error("story: playback state still on after leaving the page");
+    await go("#story/s01"); await p.waitForSelector("#stStop", { state: "attached" });
+    const stv = await ev(() => ({ stop: document.querySelector("#stStop").hidden, play: document.querySelector("#stPlay").hidden, on: ST.on }));
+    if (!stv.stop || stv.play || stv.on) throw new Error("story: after returning, Stop should be hidden and Play all visible: " + JSON.stringify(stv));
+    log("story: Play all stops when you leave the page; Stop is not stuck on return");
+  }
   // phone layout: no page wider than a 360px screen (that also drags the fixed tab bar away), writing-pad layers lined up with the canvas
   {
     const m = await b.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await m.addInitScript(fakeVoice);
     const q = await m.newPage(); q.on("pageerror", e => errs.push("phone: " + e.message));
     const wide = [];
-    for (const h of ["#today", "#more", "#settings", "#handsfree", "#browse/vocab", "#browse/kanji", "#drills", "#drills/conj", "#drills/write", "#drills/say", "#drills/jlisten", "#drills/sounds", "#story", "#story/s01", "#guide/keigo", "#test", "#plan", "#stats", "#watch", "#reader", "#talk"]) {
+    for (const h of ["#today", "#more", "#settings", "#handsfree", "#browse/vocab", "#browse/kanji", "#drills", "#drills/conj", "#drills/write", "#drills/say", "#drills/jlisten", "#drills/sounds", "#drills/build", "#browse/grammar/5", "#story", "#story/s01", "#guide/keigo", "#test", "#plan", "#stats", "#watch", "#reader", "#talk"]) {
       await q.goto(URL + h); await q.waitForTimeout(120); await q.evaluate(() => document.querySelectorAll("details").forEach(d => (d.open = true)));
       const over = await q.evaluate(() => { const vw = document.documentElement.clientWidth; const el = [...document.querySelectorAll("main *")].find(e => e.getBoundingClientRect().right > vw + 1 && !e.closest(".wtools,.wlines,.guide table,nav,.tlog,.kwlist,.passage.sm")); return el ? `${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}px` : ""; });
       if (over) wide.push(`${h}: ${over}`);
     }
+    await q.goto(URL + "#today"); await q.evaluate(() => { LESSON = ["v:学生|がくせい", "v:先生|せんせい"]; go("#lesson"); await_(); function await_() {} }); await q.waitForTimeout(150);
+    { const o = await q.evaluate(() => { const vw = document.documentElement.clientWidth; return [...document.querySelectorAll("main *")].some(e => e.getBoundingClientRect().right > vw + 1); }); if (o) wide.push("#lesson (vocab with pitch): wider than the screen"); }
+    // Reader list with Known % bars (after the async coverage fill, and after the Read next sort) and the builder's result state
+    await q.goto(URL + "#reader"); await q.waitForFunction(() => document.querySelectorAll(".rdk b").length > 3, null, { timeout: 15000 });
+    for (const sorted of [false, true]) {
+      if (sorted) { await q.click("[data-act=rdSort]"); await q.waitForTimeout(400); }
+      const o = await q.evaluate(() => { const vw = document.documentElement.clientWidth; const el = [...document.querySelectorAll("main *")].find(e => e.getBoundingClientRect().right > vw + 1 && !e.closest(".wtools,.wlines,.guide table,nav,.tlog,.kwlist,.passage.sm")); return el ? `${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}px` : ""; });
+      if (o) wide.push(`#reader list with Known % bars${sorted ? " (Read next)" : ""}: ${o}`);
+    }
+    await q.goto(URL + "#drills/build"); await q.waitForSelector(".kb-chip");
+    await q.evaluate(() => { DR.parts.forEach(c => document.querySelector(`.kb-chip[data-c="${c}"]`).click()); document.querySelector('[data-act="kbgo"]').click(); });
+    { const o = await q.evaluate(() => { const vw = document.documentElement.clientWidth; const el = [...document.querySelectorAll("main *")].find(e => e.getBoundingClientRect().right > vw + 1); return el ? `${el.tagName}.${el.className}` : ""; }); if (o) wide.push("#drills/build result: " + o); }
     if (wide.length) throw new Error("wider than a 360px phone screen:\n  " + wide.join("\n  "));
     await q.goto(URL + "#drills/write");
     const lay = await q.evaluate(() => { const c = document.querySelector(".wpad canvas").getBoundingClientRect(); return [...document.querySelectorAll(".wpad svg")].map(s => { const st = getComputedStyle(s), r = s.getBoundingClientRect(); return Math.abs(r.left - c.left) + Math.abs(r.width - c.width) + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + parseFloat(st.borderLeftWidth); }); });

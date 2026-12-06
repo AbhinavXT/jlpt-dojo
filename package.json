@@ -1,6 +1,6 @@
 {
   "name": "jlpt-dojo",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": true,
   "description": "Offline JLPT N5→N1 course: study materials plus the N5 Dojo single-file trainer (FSRS, drills, stroke order, mocks).",
   "scripts": {

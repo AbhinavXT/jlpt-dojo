@@ -431,6 +431,16 @@ const ACCENT = (() => {
   return { morae, pattern, name };
 })();
 
+// ---- Pitch contour for drawing: H/L per mora (+ the particle that follows), Tokyo dialect, approximate ----
+const PITCHV = (() => {
+  /** n: 0 heiban, 1 atamadaka, n = drop after mora n. Returns { m: ["L","H",…], particle: "H"|"L" } (built on ACCENT) */
+  function pattern(kana, n) {
+    const p = ACCENT.pattern(n, ACCENT.morae(kana).length);
+    return { m: p.morae.map(h => (h ? "H" : "L")), particle: p.particle ? "H" : "L" };
+  }
+  return { morae: ACCENT.morae, pattern };
+})();
+
 // ---- Pitch tracking: find the voice's pitch over time in a recording, then check it against an accent pattern ----
 const PITCHA = (() => {
   /** samples: Float32Array (mono), sr: sample rate. Returns { step (s), f0: [Hz | null per frame] }. YIN on a ~16 kHz copy. */
@@ -501,6 +511,36 @@ const KNOW = (() => {
   /** A line worth mining: exactly one new word among at least two counted words. */
   const oneNew = statuses => { const c = coverage(statuses); return c.new === 1 && c.n >= 2; };
   return { coverage, oneNew };
+})();
+
+// ---- Sentences mined from reading and shows: contexts saved with a word (S.mined, S.custom[id].ctx) ----
+const MINE = (() => {
+  const LIMIT = 3, MAXLEN = 120;
+  /** Merge two context lists: one per sentence key k, newest first, at most 3. Order-independent and idempotent. */
+  function union(a, b) {
+    const best = new Map();
+    for (const c of [].concat(a || [], b || [])) {
+      if (!c || typeof c !== "object" || typeof c.k !== "string" || !c.k || !Array.isArray(c.fu) || !c.fu.every(Array.isArray)) continue;
+      const at = String(c.at || ""), o = best.get(c.k);
+      if (!o || at > String(o.at || "") || (at === String(o.at || "") && JSON.stringify(c) > JSON.stringify(o))) best.set(c.k, c);
+    }
+    return [...best.values()].sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")) || (x.k < y.k ? -1 : x.k > y.k ? 1 : 0)).slice(0, LIMIT);
+  }
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /** The sentence as HTML (furigana as ruby) with token h wrapped in <mark class="mine-hl">. ruby(t, r) may be replaced by the app's own furigana renderer. */
+  function highlight(fu, h, ruby) {
+    ruby = ruby || ((t, r) => (r && r !== t ? `<ruby>${esc(t)}<rt>${esc(r)}</rt></ruby>` : esc(t)));
+    if (!Array.isArray(fu)) return "";
+    return fu.map(x => (Array.isArray(x) ? x : [x, ""])).map(([t, r], i) => (i === h ? `<mark class="mine-hl">${ruby(t, r)}</mark>` : ruby(t, r))).join("");
+  }
+  /** Reading list order: passages whose known+learning share is closest to 90% from below first, then those above (nearest first), then unknown. Items: {pct}. */
+  function readNextSort(list) {
+    const has = x => x && typeof x.pct === "number";
+    const below = list.filter(x => has(x) && x.pct <= 90).sort((a, b) => b.pct - a.pct);
+    const above = list.filter(x => has(x) && x.pct > 90).sort((a, b) => a.pct - b.pct);
+    return below.concat(above, list.filter(x => !has(x)));
+  }
+  return { union, highlight, readNextSort, LIMIT, MAXLEN };
 })();
 
 // ---- Conversation partner: the reply format asked of the model, and a tolerant reader for it ----
@@ -706,4 +746,4 @@ const ALIGN = (() => {
   return { segments, fit, shift, weight };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO, ALIGN };
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHV, PITCHA, KNOW, MINE, TUTOR, FORECAST, CARDIO, ALIGN };
