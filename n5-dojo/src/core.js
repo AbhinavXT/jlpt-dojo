@@ -515,4 +515,94 @@ const TUTOR = (() => {
   return { SCHEMA, parse, system };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR };
+// ---- Exam forecast: turn per-skill knowledge (0–1) into a JLPT scaled score with the real pass rules ----
+const FORECAST = (() => {
+  // scored sections per level: [name, max, minimum]; parts say how much each skill feeds a section
+  const RULES = {
+    5: { total: 80, secs: [["Language knowledge + Reading", 120, 38, { vocab: 0.4, grammar: 0.3, reading: 0.3 }], ["Listening", 60, 19, { listening: 1 }]] },
+    4: { total: 90, secs: [["Language knowledge + Reading", 120, 38, { vocab: 0.4, grammar: 0.3, reading: 0.3 }], ["Listening", 60, 19, { listening: 1 }]] },
+    3: { total: 95, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] },
+    2: { total: 90, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] },
+    1: { total: 100, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] }
+  };
+  const clamp = x => Math.min(1, Math.max(0, x));
+  /** Share of questions answered right when you know a share k and guess the rest among n choices (no penalty for guessing). */
+  const correct = (k, n = 4) => clamp(k) + (1 - clamp(k)) / n;
+  /** Projected knowledge of a skill on exam day: what you know now plus what you'll add at your current pace. */
+  function project({ total, mastery, started, perDay, daysLeft, avgNew = 0.85 }) {
+    if (!total) return 0;
+    const add = Math.min(total - started, Math.max(0, perDay) * Math.max(0, daysLeft));
+    return clamp((mastery + add * avgNew) / total);
+  }
+  /** skills: {vocab, grammar, reading, listening} as expected share correct (0–1). Returns sections, total and pass verdict. */
+  function score(lv, skills) {
+    const R = RULES[lv] || RULES[5];
+    const secs = R.secs.map(([name, max, min, parts]) => {
+      const p = Object.entries(parts).reduce((a, [k, w]) => a + w * clamp(skills[k] || 0), 0);
+      const pts = Math.round(p * max); return { name, max, min, pts, ok: pts >= min };
+    });
+    const total = secs.reduce((a, s) => a + s.pts, 0);
+    return { secs, total, max: secs.reduce((a, s) => a + s.max, 0), need: R.total, pass: total >= R.total && secs.every(s => s.ok) };
+  }
+  return { RULES, correct, project, score };
+})();
+
+// ---- Importing your own cards from a CSV/TSV or an Anki "Notes in Plain Text" export ----
+const CARDIO = (() => {
+  const KANA_ONLY = /^[぀-ヿー\s・、。]+$/, JP = /[぀-ヿ一-鿿々]/, KANJI = /[一-鿿々]/;
+  /** Split one delimited line, honouring "quoted, fields" with "" escapes. */
+  function splitLine(line, d) {
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"' && cur === "") q = true;
+      else if (c === d) { out.push(cur); cur = ""; }
+      else cur += c;
+    }
+    out.push(cur); return out;
+  }
+  /** Rows of fields. Reads Anki's #separator / #html headers; also handles quoted fields that span lines. */
+  function parse(text) {
+    text = String(text || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+    let d = null, html = false;
+    const lines = [];
+    for (const l of text.split("\n")) {
+      const m = /^#(\w+):(.*)$/.exec(l);
+      if (m) { const k = m[1].toLowerCase(), v = m[2].trim().toLowerCase(); if (k === "separator") d = { tab: "\t", comma: ",", semicolon: ";", pipe: "|", space: " " }[v] || v; if (k === "html") html = v === "true"; continue; }
+      lines.push(l);
+    }
+    // join lines inside an open quote
+    const recs = []; let buf = null;
+    for (const l of lines) { buf = buf === null ? l : buf + "\n" + l; if (((buf.match(/"/g) || []).length % 2) === 0) { recs.push(buf); buf = null; } }
+    if (buf !== null) recs.push(buf);
+    const body = recs.filter(l => l.trim());
+    if (!d) { const s = body.slice(0, 20).join("\n"); d = s.includes("\t") ? "\t" : (s.match(/;/g) || []).length > (s.match(/,/g) || []).length ? ";" : ","; }
+    const clean = f => { f = f.replace(/\[sound:[^\]]*\]/g, ""); if (html || /<\w+[^>]*>/.test(f)) f = f.replace(/<br\s*\/?>/gi, "; ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))); return f.trim(); };
+    return body.map(l => splitLine(l, d).map(clean));
+  }
+  /** Anki furigana "日本[にほん]語[ご]" → { w: "日本語", r: "にほんご" }; plain text is returned as is. */
+  function furigana(s) {
+    s = String(s || "").trim();
+    if (!/\[[^\]]+\]/.test(s)) return { w: s, r: "" };
+    const w = s.replace(/ ?([^ \[]*?)\[[^\]]*\]/g, "$1").replace(/\s+/g, "");
+    const r = s.replace(/ ?[一-鿿々〆ヶ]+\[([^\]]*)\]/g, "$1").replace(/\[[^\]]*\]/g, "").replace(/\s+/g, "");
+    return { w, r };
+  }
+  /** Guess which column holds the Japanese, the reading and the meaning (indexes, -1 = none), and whether row 1 is a header. */
+  function guess(rows) {
+    const sample = rows.slice(0, 50), n = Math.max(0, ...sample.map(r => r.length));
+    const share = (i, f) => { const xs = sample.map(r => r[i] || "").filter(Boolean); return xs.length ? xs.filter(f).length / xs.length : 0; };
+    const cols = [...Array(n).keys()];
+    const jp = cols.map(i => share(i, x => JP.test(x))), kana = cols.map(i => share(i, x => KANA_ONLY.test(x))), kan = cols.map(i => share(i, x => KANJI.test(x))), lat = cols.map(i => share(i, x => /[a-z]{2}/i.test(x) && !JP.test(x)));
+    const best = (score, skip) => { let b = -1, bs = 0.3; cols.forEach(i => { if (!skip.includes(i) && score[i] > bs) { b = i; bs = score[i]; } }); return b; };
+    const w = best(cols.map(i => jp[i] + kan[i]), []);
+    const r = best(kana, [w]);
+    const e = best(lat, [w, r]);
+    const h = rows[0] || [], header = rows.length > 1 && w >= 0 && !JP.test(h[w] || "") && /^(word|front|japanese|expression|kanji|vocab|term|日本語|単語)/i.test(h[w] || "");
+    return { w, r, e, header };
+  }
+  return { parse, guess, furigana, splitLine };
+})();
+
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO };

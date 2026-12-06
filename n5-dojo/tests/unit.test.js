@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -11,10 +11,10 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 // load data files into a sandbox
 const ctx = {}; vm.createContext(ctx);
-for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "curriculum.js"])
+for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"])
   vm.runInContext(fs.readFileSync(path.join(SRC, f), "utf8") + `\n;globalThis.__=Object.assign(globalThis.__||{}, {${{
     "data_kana.js": "KANA_GROUPS,KANA_NOTES", "data_kanji.js": "KANJI", "data_grammar.js": "GRAMMAR", "data_grammar_up.js": "GRAMMAR_UP",
-    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
+    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
 const D = ctx.__;
 const KANJI_UP = JSON.parse(fs.readFileSync(path.join(SRC, "data", "kanji_levels.json"), "utf8"));
 const STROKES = JSON.parse(fs.readFileSync(path.join(SRC, "data", "strokes.json"), "utf8"));
@@ -282,6 +282,37 @@ t("TUTOR schema and system prompt", () => {
   const sys = TUTOR.system({ level: 5, scenario: "café clerk", words: ["水", "本"], grammar: ["N です"] });
   ok(sys.includes("JLPT N5") && sys.includes("café clerk") && sys.includes("水、本") && sys.includes("です/ます"), sys);
   ok(!TUTOR.system({ level: 2, scenario: "x", words: [], grammar: [] }).includes("Words the learner"), "no empty word list");
+});
+
+// ---- exam forecast ----
+t("FORECAST scores with the real pass rules", () => {
+  eq(FORECAST.correct(0), 0.25); eq(FORECAST.correct(1), 1); eq(FORECAST.correct(0.5, 3), 0.5 + 0.5 / 3);
+  const hi = FORECAST.score(5, { vocab: 0.8, grammar: 0.8, reading: 0.8, listening: 0.8 });
+  eq([hi.total, hi.max, hi.need, hi.pass], [144, 180, 80, true]);
+  const lowL = FORECAST.score(5, { vocab: 1, grammar: 1, reading: 1, listening: 0.3 }); // 120 + 18: total passes, listening under 19
+  eq([lowL.total, lowL.pass, lowL.secs[1].ok], [138, false, false]);
+  eq(FORECAST.score(3, { vocab: 0.5, grammar: 0.5, reading: 0.5, listening: 0.5 }).secs.length, 3);
+  eq(FORECAST.project({ total: 100, mastery: 40, started: 50, perDay: 2, daysLeft: 10, avgNew: 1 }), 0.6);
+  eq(FORECAST.project({ total: 100, mastery: 90, started: 95, perDay: 5, daysLeft: 100, avgNew: 1 }), 0.95, "capped at what's left");
+});
+// ---- card import ----
+t("CARDIO parses Anki plain text, CSV quotes and furigana", () => {
+  const a = CARDIO.parse("#separator:tab\n#html:true\n#columns:Front\tBack\n日本[にほん]\t<b>Japan</b>[sound:a.mp3]\n猫\tcat<br>kitty\n");
+  eq(a, [["日本[にほん]", "Japan"], ["猫", "cat; kitty"]]);
+  eq(CARDIO.furigana(a[0][0]), { w: "日本", r: "にほん" });
+  eq(CARDIO.furigana("お 茶[ちゃ]を 飲[の]む"), { w: "お茶を飲む", r: "おちゃをのむ" });
+  const c = CARDIO.parse('Word,Reading,Meaning\r\n大丈夫,だいじょうぶ,"okay, all right"\r\n"二行","にぎょう","line one\nline two"\r\n');
+  eq(c[1], ["大丈夫", "だいじょうぶ", "okay, all right"]); eq(c[2][2], "line one\nline two");
+  eq(CARDIO.guess(c), { w: 0, r: 1, e: 2, header: true });
+  eq(CARDIO.guess(CARDIO.parse("cat;ねこ;猫\ndog;いぬ;犬")), { w: 2, r: 1, e: 0, header: false });
+});
+// ---- listening questions ----
+t("LISTENING: every question is complete and in the right shape", () => {
+  const L = D.LISTENING;
+  ok(L.task.length >= 7 && L.point.length >= 6 && L.utter.length >= 5 && L.quick.length >= 6, "enough for one mock");
+  for (const k of ["task", "point"]) L[k].forEach((q, i) => { ok(q.intro && q.q && q.lines.length >= 2 && q.en, `${k}${i} fields`); eq(q.opts.length, 4, `${k}${i}`); ok(new Set(q.opts).size === 4, `${k}${i} distinct`); q.lines.forEach(l => ok(["F", "M"].includes(l[0]) && /[ぁ-ん]/.test(l[1]), `${k}${i} line`)); ok(q.intro.endsWith(q.q), `${k}${i}: the question is asked in the intro`); });
+  L.utter.forEach((q, i) => { ok(q.pic && q.sit && q.q, `utter${i}`); eq(q.opts.length, 3); });
+  L.quick.forEach((q, i) => { ok(["F", "M"].includes(q.line[0]), `quick${i}`); eq(q.opts.length, 3); ok(new Set(q.opts).size === 3); });
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

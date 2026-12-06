@@ -7,6 +7,15 @@
  "display": "standalone",
  "background_color": "#f6f5f1",
  "theme_color": "#b33a2f",
+ "share_target": {
+  "action": "n5-dojo.html",
+  "method": "GET",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "url"
+  }
+ },
  "icons": [
   {
    "src": "n5-dojo-icon.svg",

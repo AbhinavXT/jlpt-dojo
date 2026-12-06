@@ -82,6 +82,28 @@ function sourcesHTML(lv) {
   return `<div class="srcs">${rows.map(x => `<a class="src" href="${esc(x.u)}" ${x.u[0] === "#" ? "" : 'target="_blank" rel="noopener"'}><b>${esc(x.t)}</b> <span class="tag">${x.lv.map(l => "N" + l).join("–")}</span><span class="small muted">${esc(x.d)}</span></a>`).join("")}</div>`;
 }
 
+// ---- Watch: where to get videos and Japanese subtitle files ----
+const WATCH_FIND = {
+  subs: [
+    { t: "Jimaku", u: "https://jimaku.cc/", d: "The main archive of Japanese subtitles for anime, by show and episode." },
+    { t: "Kitsunekko", u: "https://kitsunekko.net/dirlist.php?dir=subtitles%2Fjapanese%2F", d: "Older archive of Japanese anime subtitles." },
+    { t: "YouTube captions with yt-dlp", u: "https://github.com/yt-dlp/yt-dlp", d: "For videos with Japanese captions. Captions someone made by hand beat auto-generated ones.", code: "yt-dlp --list-subs URL\nyt-dlp --write-subs --sub-langs ja --convert-subs srt --skip-download URL" }
+  ],
+  start: [
+    { t: "Comprehensible Japanese", u: "https://www.youtube.com/@cijapanese", d: "Complete-beginner videos with pictures and gestures. Pure listening: no subtitles needed. Start here." },
+    { t: "Erin's Challenge!", u: "https://www.erin.jpf.go.jp/en/", d: "Short everyday scenes from the Japan Foundation, with Japanese subtitles on the site." },
+    { t: "Chi's Sweet Home", d: "3-minute episodes in simple language. The easiest anime to start Watch with." },
+    { t: "Shirokuma Café", d: "Calm, everyday conversation at a relaxed pace." },
+    { t: "Yuru Camp", d: "Slow and gentle, with everyday vocabulary." }
+  ]
+};
+function watchFindHTML() {
+  const row = x => `<${x.u ? `a class="src" href="${esc(x.u)}" target="_blank" rel="noopener"` : 'div class="src"'}><b>${esc(x.t)}</b><span class="small muted">${esc(x.d)}</span>${x.code ? `<code class="wcode">${esc(x.code)}</code>` : ""}</${x.u ? "a" : "div"}>`;
+  return `<h3 class="small">Japanese subtitle files (.srt, .vtt, .ass)</h3><div class="srcs">${WATCH_FIND.subs.map(row).join("")}</div>
+    <h3 class="small">Good to start with</h3><div class="srcs">${WATCH_FIND.start.map(row).join("")}</div>
+    <p class="small muted">Use a video you're allowed to keep (a disc, a download you're entitled to, or a free channel that allows it). A subtitle file must match the video it was timed for; if lines come a little early or late, fix it under <b>Sync</b>. Early in N5 most lines will be new: pick the episode with the highest known share and study its <b>1 new</b> lines.</p>`;
+}
+
 // ---- Reader: any Japanese text (or the built-in passages) with tap-to-look-up, word colours and read-aloud ----
 const RD_KEY = "n5dojo.reader";
 const rdTexts = () => { try { return JSON.parse(localStorage.getItem(RD_KEY)) || []; } catch { return []; } };

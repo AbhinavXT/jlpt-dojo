@@ -336,6 +336,7 @@ table.exam td{vertical-align:top}
 .rsb{border:none;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0 2px;vertical-align:super}
 .rsb.on{color:var(--mid)}
 .srcs{display:grid;gap:8px}
+.wfind h3{margin:10px 0 6px}.wfind summary{font-weight:600;color:var(--text)}.wcode{display:block;white-space:pre;overflow-x:auto;margin-top:4px;padding:6px 8px;border-radius:8px;background:var(--line);font-size:12px;user-select:all}
 .src{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:var(--surface2);text-decoration:none;color:var(--text)}
 .src .tag{align-self:flex-start;margin:2px 0}
 .chart.im{grid-template-columns:repeat(14,1fr)}.chart.im span{background:var(--grammar)}
@@ -359,6 +360,13 @@ table.exam td{vertical-align:top}
 .tfix{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
 .tform{margin-top:10px}.tform textarea{width:100%;font-size:18px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
 .rdplay{display:inline-flex;gap:6px;white-space:nowrap}
+
+.midtxt{color:var(--mid)}
+.fc .row{gap:8px}.mbar.fcbar{position:relative;width:45%;height:10px;overflow:visible}.mbar.fcbar span{border-radius:4px}.mbar.fcbar i{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.7}
+.lmpic{font-size:56px;line-height:1.2}.lmtx{margin:10px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);display:grid;gap:4px;text-align:left}
+.opt.on{outline:2px solid var(--vocab)}
+.bkpage{display:flex;align-items:center;gap:4px;margin:8px 0}.bkpage img{flex:1;min-width:0;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--surface2);touch-action:pan-y}
+.bknav{border:none;background:none;font-size:32px;color:var(--muted);padding:0 4px;cursor:pointer}#bka{width:100%;margin:6px 0}
 
 </style>
 </head>
@@ -906,7 +914,97 @@ const TUTOR = (() => {
   return { SCHEMA, parse, system };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR };
+// ---- Exam forecast: turn per-skill knowledge (0–1) into a JLPT scaled score with the real pass rules ----
+const FORECAST = (() => {
+  // scored sections per level: [name, max, minimum]; parts say how much each skill feeds a section
+  const RULES = {
+    5: { total: 80, secs: [["Language knowledge + Reading", 120, 38, { vocab: 0.4, grammar: 0.3, reading: 0.3 }], ["Listening", 60, 19, { listening: 1 }]] },
+    4: { total: 90, secs: [["Language knowledge + Reading", 120, 38, { vocab: 0.4, grammar: 0.3, reading: 0.3 }], ["Listening", 60, 19, { listening: 1 }]] },
+    3: { total: 95, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] },
+    2: { total: 90, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] },
+    1: { total: 100, secs: [["Language knowledge", 60, 19, { vocab: 0.5, grammar: 0.5 }], ["Reading", 60, 19, { reading: 1 }], ["Listening", 60, 19, { listening: 1 }]] }
+  };
+  const clamp = x => Math.min(1, Math.max(0, x));
+  /** Share of questions answered right when you know a share k and guess the rest among n choices (no penalty for guessing). */
+  const correct = (k, n = 4) => clamp(k) + (1 - clamp(k)) / n;
+  /** Projected knowledge of a skill on exam day: what you know now plus what you'll add at your current pace. */
+  function project({ total, mastery, started, perDay, daysLeft, avgNew = 0.85 }) {
+    if (!total) return 0;
+    const add = Math.min(total - started, Math.max(0, perDay) * Math.max(0, daysLeft));
+    return clamp((mastery + add * avgNew) / total);
+  }
+  /** skills: {vocab, grammar, reading, listening} as expected share correct (0–1). Returns sections, total and pass verdict. */
+  function score(lv, skills) {
+    const R = RULES[lv] || RULES[5];
+    const secs = R.secs.map(([name, max, min, parts]) => {
+      const p = Object.entries(parts).reduce((a, [k, w]) => a + w * clamp(skills[k] || 0), 0);
+      const pts = Math.round(p * max); return { name, max, min, pts, ok: pts >= min };
+    });
+    const total = secs.reduce((a, s) => a + s.pts, 0);
+    return { secs, total, max: secs.reduce((a, s) => a + s.max, 0), need: R.total, pass: total >= R.total && secs.every(s => s.ok) };
+  }
+  return { RULES, correct, project, score };
+})();
+
+// ---- Importing your own cards from a CSV/TSV or an Anki "Notes in Plain Text" export ----
+const CARDIO = (() => {
+  const KANA_ONLY = /^[぀-ヿー\s・、。]+$/, JP = /[぀-ヿ一-鿿々]/, KANJI = /[一-鿿々]/;
+  /** Split one delimited line, honouring "quoted, fields" with "" escapes. */
+  function splitLine(line, d) {
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"' && cur === "") q = true;
+      else if (c === d) { out.push(cur); cur = ""; }
+      else cur += c;
+    }
+    out.push(cur); return out;
+  }
+  /** Rows of fields. Reads Anki's #separator / #html headers; also handles quoted fields that span lines. */
+  function parse(text) {
+    text = String(text || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+    let d = null, html = false;
+    const lines = [];
+    for (const l of text.split("\n")) {
+      const m = /^#(\w+):(.*)$/.exec(l);
+      if (m) { const k = m[1].toLowerCase(), v = m[2].trim().toLowerCase(); if (k === "separator") d = { tab: "\t", comma: ",", semicolon: ";", pipe: "|", space: " " }[v] || v; if (k === "html") html = v === "true"; continue; }
+      lines.push(l);
+    }
+    // join lines inside an open quote
+    const recs = []; let buf = null;
+    for (const l of lines) { buf = buf === null ? l : buf + "\n" + l; if (((buf.match(/"/g) || []).length % 2) === 0) { recs.push(buf); buf = null; } }
+    if (buf !== null) recs.push(buf);
+    const body = recs.filter(l => l.trim());
+    if (!d) { const s = body.slice(0, 20).join("\n"); d = s.includes("\t") ? "\t" : (s.match(/;/g) || []).length > (s.match(/,/g) || []).length ? ";" : ","; }
+    const clean = f => { f = f.replace(/\[sound:[^\]]*\]/g, ""); if (html || /<\w+[^>]*>/.test(f)) f = f.replace(/<br\s*\/?>/gi, "; ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))); return f.trim(); };
+    return body.map(l => splitLine(l, d).map(clean));
+  }
+  /** Anki furigana "日本[にほん]語[ご]" → { w: "日本語", r: "にほんご" }; plain text is returned as is. */
+  function furigana(s) {
+    s = String(s || "").trim();
+    if (!/\[[^\]]+\]/.test(s)) return { w: s, r: "" };
+    const w = s.replace(/ ?([^ \[]*?)\[[^\]]*\]/g, "$1").replace(/\s+/g, "");
+    const r = s.replace(/ ?[一-鿿々〆ヶ]+\[([^\]]*)\]/g, "$1").replace(/\[[^\]]*\]/g, "").replace(/\s+/g, "");
+    return { w, r };
+  }
+  /** Guess which column holds the Japanese, the reading and the meaning (indexes, -1 = none), and whether row 1 is a header. */
+  function guess(rows) {
+    const sample = rows.slice(0, 50), n = Math.max(0, ...sample.map(r => r.length));
+    const share = (i, f) => { const xs = sample.map(r => r[i] || "").filter(Boolean); return xs.length ? xs.filter(f).length / xs.length : 0; };
+    const cols = [...Array(n).keys()];
+    const jp = cols.map(i => share(i, x => JP.test(x))), kana = cols.map(i => share(i, x => KANA_ONLY.test(x))), kan = cols.map(i => share(i, x => KANJI.test(x))), lat = cols.map(i => share(i, x => /[a-z]{2}/i.test(x) && !JP.test(x)));
+    const best = (score, skip) => { let b = -1, bs = 0.3; cols.forEach(i => { if (!skip.includes(i) && score[i] > bs) { b = i; bs = score[i]; } }); return b; };
+    const w = best(cols.map(i => jp[i] + kan[i]), []);
+    const r = best(kana, [w]);
+    const e = best(lat, [w, r]);
+    const h = rows[0] || [], header = rows.length > 1 && w >= 0 && !JP.test(h[w] || "") && /^(word|front|japanese|expression|kanji|vocab|term|日本語|単語)/i.test(h[w] || "");
+    return { w, r, e, header };
+  }
+  return { parse, guess, furigana, splitLine };
+})();
+
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO };
 
 // Kana tables. Each row: [hiragana, katakana, romaji(primary), ...alternates]
 const KANA_GROUPS = [
@@ -2218,6 +2316,83 @@ const N4_NOTES = {
 "〜場合":"Plain / noun + の + 場合(は). In the case that; formal, used in instructions."
 };
 
+// JLPT N5-style listening (聴解) questions, written for this app. The first option is always the right one (the app shuffles).
+// Speakers: F = woman, M = man (different voice pitch). en = what the clip says, shown with the transcript after you answer.
+const LISTENING = {
+  // 課題理解: listen to a conversation and decide what someone will do (4 printed choices)
+  task: [
+    { intro: "女の人と男の人が話しています。男の人は何を買いますか。", lines: [["F", "すみません、スーパーで牛乳を買ってきてください。"], ["M", "牛乳だけですか。"], ["F", "あ、パンもお願いします。卵はまだありますから、いいです。"], ["M", "わかりました。"]],
+      q: "男の人は何を買いますか。", opts: ["牛乳とパン", "牛乳と卵", "パンと卵", "牛乳とパンと卵"], en: "She asks him to buy milk and also bread; they still have eggs." },
+    { intro: "先生が学生に話しています。学生はあした何を持ってきますか。", lines: [["F", "あしたはテストです。えんぴつと消しゴムを持ってきてください。"], ["F", "辞書は使いませんから、持ってこないでください。"], ["F", "ノートもいりません。"]],
+      q: "学生はあした何を持ってきますか。", opts: ["えんぴつと消しゴム", "えんぴつと辞書", "ノートと消しゴム", "辞書とノート"], en: "Tomorrow's test: bring a pencil and an eraser; no dictionary, no notebook." },
+    { intro: "男の人と女の人が話しています。二人は何時に会いますか。", lines: [["M", "あしたの映画は何時からですか。"], ["F", "三時からです。"], ["M", "じゃあ、二時半に駅で会いましょうか。"], ["F", "うーん、二時四十五分はどうですか。駅から映画館まで近いですから。"], ["M", "いいですよ。"]],
+      q: "二人は何時に会いますか。", opts: ["二時四十五分", "二時半", "三時", "三時十五分"], en: "The film starts at 3. He suggests 2:30; she suggests 2:45 and he agrees." },
+    { intro: "女の人と男の人が話しています。男の人はこのあとまず何をしますか。", lines: [["F", "田中さん、会議の部屋をそうじしてください。"], ["M", "はい。いすもならべますか。"], ["F", "いすはあとでいいです。先にまどをあけてください。"], ["M", "わかりました。"]],
+      q: "男の人はこのあとまず何をしますか。", opts: ["まどをあけます", "いすをならべます", "そうじをします", "会議をします"], en: "First open the windows; the chairs can wait." },
+    { intro: "男の学生と女の学生が話しています。女の学生はどのバスに乗りますか。", lines: [["F", "すみません、さくら病院へ行きたいんですが。"], ["M", "三番のバスに乗ってください。五番も行きますが、時間がかかりますよ。"], ["F", "そうですか。じゃあ、三番に乗ります。"]],
+      q: "女の学生はどのバスに乗りますか。", opts: ["三番", "五番", "八番", "十三番"], en: "Bus 3 goes to Sakura Hospital; bus 5 too, but it's slow. She takes bus 3." },
+    { intro: "お店で男の人と店の人が話しています。男の人はいくら払いますか。", lines: [["M", "このりんごはいくらですか。"], ["F", "一つ百円です。"], ["M", "じゃあ、三つください。"], ["F", "はい、三百円です。"]],
+      q: "男の人はいくら払いますか。", opts: ["三百円", "百円", "二百円", "四百円"], en: "Apples are 100 yen each; he buys three: 300 yen." },
+    { intro: "女の人と男の人が電話で話しています。男の人はこれから何をしますか。", lines: [["F", "もしもし、今どこですか。"], ["M", "駅の前です。これから電車に乗ります。"], ["F", "あ、雨がふっていますから、かさを買ってきてください。"], ["M", "わかりました。駅の店で買います。"]],
+      q: "男の人はこれから何をしますか。", opts: ["かさを買います", "電車に乗ります", "家に帰ります", "電話をかけます"], en: "It's raining; she asks him to buy an umbrella first, at the station shop." },
+    { intro: "先生と学生が話しています。学生は何ページを読みますか。", lines: [["M", "きょうの宿題は教科書の二十ページです。"], ["F", "先生、二十一ページもですか。"], ["M", "いいえ、二十ページだけです。二十一ページは来週読みます。"]],
+      q: "学生は何ページを読みますか。", opts: ["二十ページ", "二十一ページ", "二十ページと二十一ページ", "十二ページ"], en: "Homework is page 20 only; page 21 is for next week." },
+    { intro: "男の人と女の人が話しています。女の人は何を飲みますか。", lines: [["M", "何を飲みますか。コーヒーですか。"], ["F", "コーヒーはちょっと…。夜、ねられませんから。"], ["M", "じゃあ、お茶はどうですか。"], ["F", "はい、お茶をお願いします。"]],
+      q: "女の人は何を飲みますか。", opts: ["お茶", "コーヒー", "水", "ジュース"], en: "She doesn't want coffee (she can't sleep), so she has tea." },
+    { intro: "女の人と男の人が話しています。男の人は何曜日に病院へ行きますか。", lines: [["F", "病院は月曜日と木曜日が休みですよ。"], ["M", "そうですか。火曜日は仕事がありますから、水曜日に行きます。"]],
+      q: "男の人は何曜日に病院へ行きますか。", opts: ["水曜日", "月曜日", "火曜日", "木曜日"], en: "The clinic is closed Monday and Thursday; he works Tuesday, so he goes Wednesday." }
+  ],
+  // ポイント理解: listen for one point (who, where, when, why)
+  point: [
+    { intro: "男の人と女の人が話しています。女の人のかばんはどれですか。", lines: [["M", "山田さんのかばんはこの黒いかばんですか。"], ["F", "いいえ、それは田中さんのです。わたしのは白くて小さいかばんです。"]],
+      q: "女の人のかばんはどれですか。", opts: ["白くて小さいかばん", "黒くて大きいかばん", "黒くて小さいかばん", "白くて大きいかばん"], en: "The black bag is Tanaka's; hers is small and white." },
+    { intro: "女の人と男の人が話しています。男の人はきのう何をしましたか。", lines: [["F", "きのうは何をしましたか。"], ["M", "友だちとテニスをするつもりでしたが、雨でしたから、うちで本を読みました。"]],
+      q: "男の人はきのう何をしましたか。", opts: ["本を読みました", "テニスをしました", "友だちと会いました", "映画を見ました"], en: "He planned tennis, but it rained, so he read at home." },
+    { intro: "男の人と女の人が話しています。女の人の誕生日はいつですか。", lines: [["M", "誕生日はいつですか。"], ["F", "四月八日です。"], ["M", "え、四月四日ですか。"], ["F", "いいえ、八日です。"]],
+      q: "女の人の誕生日はいつですか。", opts: ["四月八日", "四月四日", "八月四日", "八月八日"], en: "Her birthday is April 8 (not the 4th)." },
+    { intro: "女の学生と男の学生が話しています。男の学生はどうして学校を休みましたか。", lines: [["F", "きのう、どうして休みましたか。かぜですか。"], ["M", "いいえ、母が病気でしたから、病院へ行きました。"]],
+      q: "男の学生はどうして学校を休みましたか。", opts: ["お母さんが病気でしたから", "かぜをひきましたから", "雨がふりましたから", "朝ねぼうしましたから"], en: "Not a cold: his mother was ill, so he went to the hospital." },
+    { intro: "男の人と女の人が話しています。トイレはどこですか。", lines: [["M", "すみません、トイレはどこですか。"], ["F", "二階です。エレベーターの右にあります。"], ["M", "二階のエレベーターの右ですね。ありがとうございます。"]],
+      q: "トイレはどこですか。", opts: ["二階のエレベーターの右", "二階のエレベーターの左", "一階のエレベーターの右", "三階の階段の前"], en: "The toilet is on the 2nd floor, right of the elevator." },
+    { intro: "女の人と男の人が話しています。男の人の家族は何人ですか。", lines: [["F", "ご家族は何人ですか。"], ["M", "父と母と姉とわたしです。"], ["F", "四人ですね。"], ["M", "はい。あ、犬もいます。"]],
+      q: "男の人の家族は何人ですか。", opts: ["四人", "三人", "五人", "六人"], en: "Father, mother, older sister and him: four people (plus a dog)." },
+    { intro: "男の人と女の人が話しています。女の人は毎朝何で会社へ行きますか。", lines: [["M", "毎朝、電車で会社へ行きますか。"], ["F", "前は電車でしたが、今は自転車です。"], ["M", "そうですか。いいですね。"]],
+      q: "女の人は毎朝何で会社へ行きますか。", opts: ["自転車", "電車", "バス", "車"], en: "She used to take the train; now she cycles." },
+    { intro: "女の人と男の人が話しています。お兄さんはどの人ですか。", lines: [["F", "お兄さんはどの人ですか。"], ["M", "あそこにいる、めがねをかけて、ぼうしをかぶっている人です。"], ["F", "ああ、背が高い人ですね。"]],
+      q: "お兄さんはどの人ですか。", opts: ["めがねとぼうしの人", "めがねだけの人", "ぼうしだけの人", "めがねもぼうしもない人"], en: "His brother wears glasses and a hat (and is tall)." },
+    { intro: "男の人と女の人が話しています。パーティーは何時に終わりますか。", lines: [["M", "パーティーは六時からですね。"], ["F", "はい。八時半に終わります。"], ["M", "九時じゃないんですか。"], ["F", "ええ、八時半です。"]],
+      q: "パーティーは何時に終わりますか。", opts: ["八時半", "六時", "九時", "八時"], en: "The party runs from 6 to 8:30 (not 9)." },
+    { intro: "女の人と店の人が話しています。女の人はどのシャツを買いますか。", lines: [["F", "この赤いシャツ、もう少し大きいのはありますか。"], ["M", "すみません、赤は小さいのだけです。青なら大きいのがありますよ。"], ["F", "じゃあ、青いのをください。"]],
+      q: "女の人はどのシャツを買いますか。", opts: ["大きい青いシャツ", "小さい赤いシャツ", "大きい赤いシャツ", "小さい青いシャツ"], en: "Red only comes small; she buys the big blue one." }
+  ],
+  // 発話表現: look at the situation; three spoken choices, pick what you'd say
+  utter: [
+    { pic: "🍚", sit: "You're about to start eating.", q: "ごはんを食べます。何と言いますか。", opts: ["いただきます。", "ごちそうさまでした。", "いってきます。"] },
+    { pic: "🏠", sit: "You're leaving home in the morning.", q: "うちを出ます。何と言いますか。", opts: ["いってきます。", "ただいま。", "おかえりなさい。"] },
+    { pic: "🎁", sit: "A friend gives you a present.", q: "友だちにプレゼントをもらいました。何と言いますか。", opts: ["ありがとうございます。", "どういたしまして。", "いらっしゃいませ。"] },
+    { pic: "👂", sit: "You didn't catch what the teacher said.", q: "先生の話がわかりませんでした。何と言いますか。", opts: ["もう一度お願いします。", "はじめまして。", "おやすみなさい。"] },
+    { pic: "🚪", sit: "You arrive late to class.", q: "クラスにおくれました。何と言いますか。", opts: ["おそくなって、すみません。", "おさきにしつれいします。", "おめでとうございます。"] },
+    { pic: "🍰", sit: "You want this cake at a shop.", q: "店でケーキを買います。何と言いますか。", opts: ["このケーキをください。", "このケーキはどうですか。", "このケーキを食べましょう。"] },
+    { pic: "🌙", sit: "You're going to bed; your family is still up.", q: "ねます。家族に何と言いますか。", opts: ["おやすみなさい。", "こんばんは。", "おはようございます。"] },
+    { pic: "✏️", sit: "You want to borrow a friend's pen.", q: "友だちのペンを使いたいです。何と言いますか。", opts: ["ペンをかしてください。", "ペンをかりてください。", "ペンをあげましょうか。"] }
+  ],
+  // 即時応答: hear one line, pick the right reply (three spoken choices)
+  quick: [
+    { line: ["M", "おげんきですか。"], opts: ["はい、げんきです。", "はい、そうしましょう。", "いいえ、けっこうです。"] },
+    { line: ["F", "これはだれのかさですか。"], opts: ["わたしのです。", "あそこです。", "三本です。"] },
+    { line: ["M", "いっしょに昼ごはんを食べませんか。"], opts: ["ええ、食べましょう。", "いいえ、食べました。", "はい、食べてください。"] },
+    { line: ["F", "お国はどちらですか。"], opts: ["インドです。", "あちらです。", "あしたです。"] },
+    { line: ["M", "すみません、今何時ですか。"], opts: ["三時十分です。", "三日です。", "三回です。"] },
+    { line: ["F", "コーヒー、もう一ぱいいかがですか。"], opts: ["いいえ、けっこうです。", "はい、いかがです。", "いいえ、どういたしまして。"] },
+    { line: ["M", "ただいま。"], opts: ["おかえりなさい。", "いってらっしゃい。", "いってきます。"] },
+    { line: ["F", "日本語の勉強はどうですか。"], opts: ["むずかしいですが、おもしろいです。", "日本語で勉強します。", "あした勉強しましょう。"] },
+    { line: ["M", "駅までどのぐらいかかりますか。"], opts: ["歩いて十分ぐらいです。", "二百円ぐらいです。", "駅の前です。"] },
+    { line: ["F", "このいす、使ってもいいですか。"], opts: ["ええ、どうぞ。", "ええ、いすです。", "いいえ、使いました。"] },
+    { line: ["M", "週末は何をしましたか。"], opts: ["海へ行きました。", "海へ行きましょう。", "海が好きです。"] },
+    { line: ["F", "しつれいします。"], opts: ["どうぞ、お入りください。", "しつれいでした。", "どうもすみません。"] }
+  ]
+};
+
 // 31-week plan. Week 1 starts on settings.start (default Mon 2026-11-30); exam on settings.exam.
 // New-item pacing (in day offsets from the start) is defined in PACING; weekly tasks are below.
 const PACING = {
@@ -2668,9 +2843,9 @@ function drillLog(name, ok, tag) {
 function weakLog(tag, ok) { const w = (S.weak = S.weak || {}); w[tag] = ((w[tag] || "") + (ok ? "1" : "0")).slice(-20); }
 const WEAK_NAME = {
   "conj:": f => `Conjugation: ${(CONJ.VFORMS[f] || CONJ.AFORMS[f] || [f])[0]}`, "kana:": ch => `Reading ${ch} (${KANA_R[ch] || ""})`, "num:": k => `Numbers: ${{ num: "plain numbers", yen: "prices", time: "clock times", date: "dates", week: "days of the week", counter: "counters" }[k] || k}`,
-  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds", show: "lines from shows" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)", "pitch:": () => "Pitch accent"
+  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds", show: "lines from shows", jlpt: "JLPT-style questions" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)", "pitch:": () => "Pitch accent"
 };
-const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => (m === "show" ? "#watch" : `#drills/listen/${m}`), "type:": () => "#stats", "say:": () => "#drills/say", "pitch:": () => "#drills/pitch" };
+const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => (m === "show" ? "#watch" : m === "jlpt" ? "#drills/jlisten" : `#drills/listen/${m}`), "type:": () => "#stats", "say:": () => "#drills/say", "pitch:": () => "#drills/pitch" };
 function weakSpots(max = 3) {
   const out = [];
   for (const [tag, bits] of Object.entries(S.weak || {})) {
@@ -2770,14 +2945,14 @@ function speak(t, rate) {
   u.voice = JA_VOICE; u.lang = JA_VOICE.lang; u.rate = rate || S.settings.rate; speechSynthesis.speak(u);
 }
 /** Speak and resolve when done (true) or when it couldn't be spoken (false). lang "en" uses an English voice if there is one. */
-function speakAsync(t, { rate, lang = "ja" } = {}) {
+function speakAsync(t, { rate, lang = "ja", pitch } = {}) {
   const voice = lang === "en" ? EN_VOICE : JA_VOICE;
   if (!voice || !S.settings.tts || !t) return Promise.resolve(false);
   return new Promise(res => {
     let done = false; const fin = ok => { if (!done) { done = true; clearTimeout(guard); res(ok); } };
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(lang === "en" ? String(t) : String(t).replace(/＿＿/g, "").replace(/[～〜]/g, "").replace(/\s+/g, " "));
-    u.voice = voice; u.lang = voice.lang; u.rate = rate || (lang === "en" ? 1 : S.settings.rate);
+    u.voice = voice; u.lang = voice.lang; u.rate = rate || (lang === "en" ? 1 : S.settings.rate); if (pitch) u.pitch = pitch;
     u.onend = () => fin(true); u.onerror = () => fin(false);
     const guard = setTimeout(() => fin(true), 4000 + String(t).length * 300); // some engines never fire onend
     speechSynthesis.speak(u);
@@ -2839,7 +3014,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => { const t = e.target; if (t.matches("[data-task]")) { S.tasks[t.dataset.task] = t.checked; save(); } });
 // Phones show 4 main tabs + More in a bottom bar; More lists the rest.
-const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree"];
+const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree", "lmock", "book"];
 VIEWS.more = () => {
   const tiles = [["#reader", "読", "Reader", "Any Japanese text, coloured by what you know"], ["#handsfree", "耳", "Hands-free", "Review out loud while walking or commuting"], ["#talk", "話", "Conversation", "Role-play with an AI partner at your level"],
     ["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
@@ -2916,6 +3091,7 @@ VIEWS.today = () => {
     : `<div class="note">You're <b>${behind} items</b> behind the plan. No problem: after reviews, do one extra Learn batch a day and you'll catch up.</div>`) : ""}
   ${exportOld && nCards ? `<div class="note">Back up your progress: <a href="#settings">Settings → Export or Sync</a> (last: ${S.lastExport ? fmtDate(S.lastExport.slice(0, 10)) : "never"}).</div>` : ""}
   ${startHere()}
+  ${forecastHTML(true)}
   ${weeklySummaryHTML(true)}
   <section class="card plan"><h2>Today's plan</h2>
     <h3>1 · Reviews <span class="muted small">~10–15 min</span></h3>
@@ -3289,7 +3465,8 @@ const DRILLS = {
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
-  pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."]
+  pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
+  jlisten: ["JLPT listening (聴解)", "The four N5 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -3300,7 +3477,7 @@ VIEWS.drills = (name, arg) => {
    <div class="pills"><a class="pill" href="#handsfree">🎧 Hands-free review</a><a class="pill" href="#reader">📖 Reader</a><a class="pill" href="#talk">💬 Conversation</a><a class="pill" href="#watch">🎬 Watch</a></div>
    <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k], today_ = ((S.log[today()] || {}).dd || {})[k];
      const need = k === "sent" ? [sentencePool(false).length, 15, "readable sentences"] : k === "dict" ? [readableWords(20).length, 4, "readable words"] : null, lock = need && need[0] < need[1];
-     const voice = ["listen", "dict"].includes(k) && !canSpeak();
+     const voice = ["listen", "dict", "jlisten"].includes(k) && !canSpeak();
      const tag = (today_ ? ` <span class="tag okt">✓ today</span>` : "") + (["listen", "kread", "phrases"].includes(k) ? ' <span class="tag">beginner</span>' : "") + (voice ? ' <span class="tag">needs a Japanese voice</span>' : "");
      const lockHTML = lock ? `<span class="small lockline">Unlocks at ${need[1]} ${need[2]}: you have ${need[0]}. Learn more kana to get there.<span class="mbar wide"><span class="mid" style="width:${pct(need[0], need[1])}%"></span></span></span>` : "";
      return `<a class="tbtn ${lock ? "locked" : ""}" href="#drills/${k}"><b>${t}${tag}</b><span>${d}</span>${lockHTML}${s && s.n ? `<span class="small">${s.n} done · ${pct(s.ok, s.n)}% correct</span>` : ""}</a>`; }).join("")}</div></section>`;
@@ -3892,6 +4069,7 @@ VIEWS.test = () => {
       ${lv === 5 ? `<button class="tbtn" data-act="test" data-kind="kana"><b>Kana test</b><span>40 random kana · untimed · weeks 1–2 checkpoint</span></button>` : ""}
       <button class="tbtn" data-act="test" data-kind="quick"><b>Quick test</b><span>15 questions from everything you've learned · instant feedback</span></button>
       ${LEVELS.map(l => `<button class="tbtn ${l === lv ? "cur" : ""}" data-act="test" data-kind="full" data-lv="${l}"><b>N${l} full mock${l === lv ? " (your level)" : ""}</b><span>~${l >= 4 ? 45 : 37}${canSpeak() ? "+" : ""} questions: vocab, kanji, grammar${l >= 4 ? ", sentence order" : ""}, reading${canSpeak() ? ", listening" : ""} · ${LV[l].mock} min · results at the end</span></button>`).join("")}
+      <a class="tbtn" href="#drills/jlisten"><b>N5 listening mock (聴解)</b><span>24 questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
     </div>${canSpeak() ? "" : `<p class="small muted">Listening sections need a Japanese voice (see Settings).</p>`}</section>
   <details class="card fold"><summary><h2>How the N${lv} exam works</h2></summary>${examFormatHTML(lv)}</details>
   <section class="card"><h2>Official JLPT N5 sample test</h2>
@@ -3993,10 +4171,11 @@ VIEWS.stats = () => {
   const fc = []; for (let k = 0; k < 30; k++) { const d = addDays(today(), k); fc.push([d, Object.entries(S.cards).filter(([id, c]) => ITEMS[id] && (k ? c.due === d : c.due <= d)).length]); }
   const maxF = Math.max(10, ...fc.map(x => x[1]));
   const Rs = Object.values(S.cards).map(retrievNow).filter(x => x !== null);
-  const mocks = S.tests.filter(t => t.kind === "full" || t.kind === "official").slice(-10);
+  const mocks = S.tests.filter(t => t.kind === "full" || t.kind === "official" || t.kind === "listening").slice(-10);
   const drills = Object.entries(S.drills).filter(([k]) => DRILLS[k]);
   const ws = weakSpots(6);
   app().innerHTML = `${weeklySummaryHTML(false)}
+  ${forecastHTML(false)}
   <section class="card"><h2>Memory</h2><div class="stats3"><div><b>${nCards}</b><span>cards</span></div><div><b>${Rs.length ? Math.round((100 * Rs.reduce((a, b) => a + b, 0)) / Rs.length) + "%" : "—"}</b><span>${Rs.length ? "est. recall now (FSRS)" : "recall: after your first reviews"}</span></div><div><b>${streak()}</b><span>day streak</span></div></div></section>
   ${immersionHTML()}
   <section class="card"><h2>Weak spots</h2>${ws.length ? `<p class="small muted">From your last 20 answers in each skill. Under 75% shows up here and becomes your drill of the day.</p>${ws.map(x => `<div class="row"><span>${esc(x.name)}</span><span class="sp"></span>${bar(x.acc)} <span class="small">${x.acc}%</span><a class="btn ghost sm" href="${x.link}">Practise</a></div>`).join("")}` : `<p class="muted">None right now. Skills show up here once you get under 75% in one (after at least 5 tries).</p>`}</section>
@@ -4342,8 +4521,9 @@ VIEWS.watch = () => {
     <div class="wmode" role="tablist"><button class="pill sm tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video + subtitles</button><button class="pill sm tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music + lyrics</button></div>
     <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${ck(W.url)}${mu ? "Song" : "Video"}<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${ck(W.jp.length)}Japanese ${mu ? "lyrics" : "subs"}<input type="file" id="wfj" accept="${subs}" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${ck(W.en.length)}English ${mu ? "translation" : "subs"}<input type="file" id="wfe" accept="${subs}" hidden></label>
     <span class="small muted" id="wstat"></span></div>
+    ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
     ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
-      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : ""}
+      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
     <video id="wvid" class="wvid ${mu ? "audio" : ""}" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
     ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
@@ -4568,6 +4748,28 @@ const SOURCES = [
 function sourcesHTML(lv) {
   const rows = SOURCES.filter(x => x.lv.includes(lv)).concat(SOURCES.filter(x => !x.lv.includes(lv) && x.lv.includes(lv - 1)));
   return `<div class="srcs">${rows.map(x => `<a class="src" href="${esc(x.u)}" ${x.u[0] === "#" ? "" : 'target="_blank" rel="noopener"'}><b>${esc(x.t)}</b> <span class="tag">${x.lv.map(l => "N" + l).join("–")}</span><span class="small muted">${esc(x.d)}</span></a>`).join("")}</div>`;
+}
+
+// ---- Watch: where to get videos and Japanese subtitle files ----
+const WATCH_FIND = {
+  subs: [
+    { t: "Jimaku", u: "https://jimaku.cc/", d: "The main archive of Japanese subtitles for anime, by show and episode." },
+    { t: "Kitsunekko", u: "https://kitsunekko.net/dirlist.php?dir=subtitles%2Fjapanese%2F", d: "Older archive of Japanese anime subtitles." },
+    { t: "YouTube captions with yt-dlp", u: "https://github.com/yt-dlp/yt-dlp", d: "For videos with Japanese captions. Captions someone made by hand beat auto-generated ones.", code: "yt-dlp --list-subs URL\nyt-dlp --write-subs --sub-langs ja --convert-subs srt --skip-download URL" }
+  ],
+  start: [
+    { t: "Comprehensible Japanese", u: "https://www.youtube.com/@cijapanese", d: "Complete-beginner videos with pictures and gestures. Pure listening: no subtitles needed. Start here." },
+    { t: "Erin's Challenge!", u: "https://www.erin.jpf.go.jp/en/", d: "Short everyday scenes from the Japan Foundation, with Japanese subtitles on the site." },
+    { t: "Chi's Sweet Home", d: "3-minute episodes in simple language. The easiest anime to start Watch with." },
+    { t: "Shirokuma Café", d: "Calm, everyday conversation at a relaxed pace." },
+    { t: "Yuru Camp", d: "Slow and gentle, with everyday vocabulary." }
+  ]
+};
+function watchFindHTML() {
+  const row = x => `<${x.u ? `a class="src" href="${esc(x.u)}" target="_blank" rel="noopener"` : 'div class="src"'}><b>${esc(x.t)}</b><span class="small muted">${esc(x.d)}</span>${x.code ? `<code class="wcode">${esc(x.code)}</code>` : ""}</${x.u ? "a" : "div"}>`;
+  return `<h3 class="small">Japanese subtitle files (.srt, .vtt, .ass)</h3><div class="srcs">${WATCH_FIND.subs.map(row).join("")}</div>
+    <h3 class="small">Good to start with</h3><div class="srcs">${WATCH_FIND.start.map(row).join("")}</div>
+    <p class="small muted">Use a video you're allowed to keep (a disc, a download you're entitled to, or a free channel that allows it). A subtitle file must match the video it was timed for; if lines come a little early or late, fix it under <b>Sync</b>. Early in N5 most lines will be new: pick the episode with the highest known share and study its <b>1 new</b> lines.</p>`;
 }
 
 // ---- Reader: any Japanese text (or the built-in passages) with tap-to-look-up, word colours and read-aloud ----
@@ -4984,6 +5186,405 @@ function talkSettingsWire() {
 }
 ACTS.aiForget = () => { if (confirm("Remove the API key from this browser?")) { localStorage.removeItem(AI_KEY); render(); } };
 
+// ---------- Exam readiness forecast, the JLPT-style listening mock, importing/exporting your own cards, sharing text in ----------
+
+// ---- Exam forecast: what you'd score on exam day if you keep your current pace ----
+const FC_SKILL = { vocab: "Vocabulary and kanji", grammar: "Grammar", reading: "Reading", listening: "Listening" };
+// how well a card is known: mature 95%, known 85%, still learning 60%, added but never reviewed 30%
+const cardMastery = c => (!c ? 0 : !c.reps ? 0.3 : c.ivl >= 21 ? 0.95 : c.ivl >= 1 ? 0.85 : 0.6);
+function forecastData() {
+  const lv = L(), lvs = LEVELS.filter(l => l >= lv), dl = Math.max(0, daysToExam()), left = Math.max(0, dl - 7); // the last week is for reviews only
+  const ids = t => lvs.flatMap(l => ORDER[t][l]);
+  const set = list => {
+    const started = list.filter(id => S.cards[id]), recent = started.filter(id => S.cards[id].added && diffDays(S.cards[id].added, today()) < 14).length;
+    return { total: list.length, started: started.length, mastery: started.reduce((a, id) => a + cardMastery(S.cards[id]), 0), perDay: recent / 14, list };
+  };
+  const V = set([...ids("vocab"), ...ids("kanji")]), G = set(ids("grammar"));
+  const k = (x, days) => FORECAST.project(Object.assign({}, x, { daysLeft: days }));
+  // listening skill from your answers in listening drills and mocks (last 20 per kind)
+  const lbits = Object.entries(S.weak || {}).filter(([t]) => t.startsWith("listen:")).map(x => x[1]).join("");
+  const la = lbits.length >= 10 ? [...lbits].filter(b => b === "1").length / lbits.length : null;
+  const rd = S.drills.read && S.drills.read.n >= 5 ? S.drills.read.ok / S.drills.read.n : null;
+  const skillsAt = days => {
+    const v = k(V, days), g = k(G, days);
+    const out = { vocab: FORECAST.correct(v), grammar: FORECAST.correct(g) };
+    out.reading = FORECAST.correct(v * 0.6 + g * 0.4); if (rd !== null) out.reading = 0.6 * out.reading + 0.4 * rd;
+    out.listening = FORECAST.correct((v * 0.6 + g * 0.4) * (la === null ? 0.8 : Math.max(0.4, la)));
+    return out;
+  };
+  const now = skillsAt(0), exam = skillsAt(left);
+  // blend in recent mock results (they measure you directly), scaled up by how much you'll grow until the exam
+  const MOCK = { "文字・語彙": ["vocab"], "文法": ["grammar"], "文法・読解": ["grammar", "reading"], "読解": ["reading"], "聴解": ["listening"] };
+  const mk = {}; let mocks = 0;
+  S.tests.filter(t => ["full", "official", "listening"].includes(t.kind) && (t.lv || 5) === lv && diffDays(t.date, today()) <= 60).forEach(t => {
+    mocks++;
+    for (const [sec, [ok, n]] of Object.entries(t.sections || {})) { const ks = MOCK[sec] || (sec.startsWith("聴解") ? ["listening"] : []); ks.forEach(x => { const m = (mk[x] = mk[x] || [0, 0]); m[0] += ok; m[1] += n; }); }
+  });
+  for (const [x, [ok, n]] of Object.entries(mk)) if (n >= 5) exam[x] = 0.5 * exam[x] + 0.5 * Math.min(1, (ok / n) * (exam[x] / Math.max(0.25, now[x])));
+  return { lv, dl, left, V, G, la, rd, mocks, now, exam, score: FORECAST.score(lv, exam) };
+}
+function forecastAdvice(f) {
+  const out = [], need = x => Math.ceil((x.total - x.started) / Math.max(1, f.left - 21)); // finish new material 3 weeks before the exam
+  for (const [x, name, t] of [[f.V, "words and kanji", "vocab"], [f.G, "grammar points", "grammar"]]) {
+    if (x.started >= x.total) continue;
+    const n = need(x), pace = Math.round(x.perDay * 10) / 10, done = x.perDay > 0 ? addDays(today(), Math.ceil((x.total - x.started) / x.perDay)) : null;
+    out.push({ t, gap: 1 - f.exam[t], html: `<b>${FC_SKILL[t]}:</b> ${x.started}/${x.total} ${name} started. ${n > x.perDay ? `Learn about <b>${n} a day</b> to finish 3 weeks before the exam (you average ${pace}).` : `At your pace (${pace} a day) you'll have them all by ${fmtDate(done)}.`}` });
+  }
+  out.push({ t: "listening", gap: 1 - f.exam.listening, html: `<b>Listening:</b> ${f.la === null ? "not enough listening answers yet to judge. " : `${Math.round(f.la * 100)}% right in recent listening practice. `}<a href="#drills/jlisten">JLPT listening practice</a> and 15 minutes of <a href="#handsfree">hands-free</a> or <a href="#watch">Watch</a> a day.` });
+  out.push({ t: "reading", gap: 1 - f.exam.reading, html: `<b>Reading:</b> ${f.rd === null ? "" : `${Math.round(f.rd * 100)}% in reading drills. `}A passage a day in <a href="#drills/read">Reading</a> or the <a href="#reader">Reader</a>.` });
+  return out.sort((a, b) => b.gap - a.gap);
+}
+function forecastHTML(compact) {
+  if (Object.keys(S.cards).length < 30 || daysToExam() < 0) return compact ? "" : `<section class="card"><h2>Exam forecast</h2><p class="muted small">Appears once you have 30 cards: a rough estimate of your JLPT score on exam day at your current pace.</p></section>`;
+  const f = forecastData(), sc = f.score, margin = sc.total - sc.need;
+  const verdict = sc.pass ? (margin >= 20 ? `<span class="oktxt">On track to pass</span>` : `<span class="midtxt">Just above the pass line</span>`) : `<span class="badtxt">Below the pass line</span>`;
+  if (compact) {
+    if (![0, 3].includes(new Date().getDay()) && sc.pass && margin >= 20) return ""; // on Today: every Sunday and Wednesday, or always when it's tight
+    const tip = forecastAdvice(f)[0];
+    return `<section class="card"><h2>Exam forecast</h2><p>${verdict}: about <b>${sc.total}/${sc.max}</b> on ${fmtDate(S.settings.exam)} (pass ${sc.need}).</p>${tip ? `<p class="small">${tip.html}</p>` : ""}<a class="small" href="#stats">Details in Stats →</a></section>`;
+  }
+  const row = s => `<div class="row"><span>${esc(s.name)}</span><span class="sp"></span><span class="mbar fcbar"><span class="${s.ok ? (s.pts >= s.min + 15 ? "good" : "mid") : "low"}" style="width:${pct(s.pts, s.max)}%"></span><i style="left:${pct(s.min, s.max)}%" title="section minimum"></i></span><b class="small">${s.pts}/${s.max}</b></div>`;
+  return `<section class="card fc"><h2>Exam forecast: N${f.lv} on ${fmtDate(S.settings.exam)}</h2>
+    <p>${verdict}: about <b>${sc.total}/${sc.max}</b>. Pass needs ${sc.need} and every section's minimum (the tick on each bar).</p>
+    ${sc.secs.map(row).join("")}
+    <h3>What would raise it most</h3><ol class="small">${forecastAdvice(f).slice(0, 3).map(a => `<li>${a.html}</li>`).join("")}</ol>
+    <p class="small muted">A rough estimate, not a promise: what you know now, what you'll add at your pace over the last 2 weeks, and guessing on the rest (the exam has no penalty for it)${f.mocks ? `, blended with your ${f.mocks} recent mock${f.mocks > 1 ? "s" : ""}` : `. Take a <a href="#test">full mock</a> and the <a href="#drills/jlisten">listening mock</a> to make it more accurate`}. Real JLPT scores are scaled, so expect ±10 points.</p></section>`;
+}
+
+// ---- JLPT-style listening (聴解): the four N5 question types, as a timed mock or as practice ----
+const LPART = { task: ["課題理解", "Task: what will they do?", 7], point: ["ポイント理解", "Point: listen for one detail", 6], utter: ["発話表現", "Utterance: what do you say?", 5], quick: ["即時応答", "Quick response: pick the reply", 6] };
+const LPITCH = { F: 1.25, M: 0.8, N: 1 };
+const LNUM = ["いち", "に", "さん", "よん"];
+let LM = null;
+function lmQuestion(part, it) {
+  const opts = shuffle(it.opts.map((o, k) => ({ o, k })));
+  return { part, it, opts: opts.map(x => x.o), ans: opts.findIndex(x => x.k === 0) };
+}
+ACTS.lmStart = d => {
+  if (!canSpeak()) return alert("Listening needs a Japanese voice. Settings explains how to install one.");
+  const parts = d.part ? [d.part] : Object.keys(LPART);
+  const qs = parts.flatMap(p => pick(LISTENING[p], d.part ? 5 : LPART[p][2]).map(it => lmQuestion(p, it)));
+  LM = { mode: d.part ? "practice" : "exam", qs, i: 0, picks: [], token: 0, phase: "play", start: Date.now(), seen: {} };
+  go("#lmock");
+};
+const lmAlive = tok => LM && LM.token === tok && location.hash === "#lmock";
+const lmSay = (t, who = "N") => speakAsync(t, { pitch: LPITCH[who], rate: Math.min(1, S.settings.rate + 0.05) });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function lmPlay() {
+  const tok = ++LM.token, q = LM.qs[LM.i], it = q.it;
+  LM.phase = "play"; lmPaint();
+  const steps = [];
+  if (!LM.seen[q.part] && LM.mode === "exam") { LM.seen[q.part] = 1; steps.push([`もんだい${["task", "point", "utter", "quick"].indexOf(q.part) + 1}。`, "N"]); }
+  if (q.part === "task" || q.part === "point") { steps.push([it.intro, "N"], ...it.lines.map(([w, t]) => [t, w]), [it.q, "N"]); }
+  else if (q.part === "utter") { steps.push([it.q, "N"], ...q.opts.map((o, k) => [`${LNUM[k]}、${o}`, "N"])); }
+  else { steps.push([it.line[1], it.line[0]], ...q.opts.map((o, k) => [`${LNUM[k]}、${o}`, it.line[0] === "M" ? "F" : "M"])); }
+  for (const [t, who] of steps) { if (!lmAlive(tok)) return; await lmSay(t, who); await wait(450); }
+  if (!lmAlive(tok)) return;
+  LM.phase = "answer"; LM.deadline = Date.now() + (LM.mode === "exam" ? 12000 : 0); lmPaint();
+  if (LM.mode === "exam") {
+    const h = setInterval(() => {
+      if (!lmAlive(tok) || LM.phase !== "answer") return clearInterval(h);
+      const left = Math.ceil((LM.deadline - Date.now()) / 1000), el = $("#lmleft"); if (el) el.textContent = `${Math.max(0, left)} s`;
+      if (left <= 0) { clearInterval(h); ACTS.lmPick({ k: -1 }); }
+    }, 250);
+  }
+}
+const lmTranscript = q => {
+  const it = q.it;
+  const lines = q.part === "utter" ? [["N", it.q]] : q.part === "quick" ? [it.line] : [["N", it.intro], ...it.lines, ["N", it.q]];
+  return `<div class="lmtx small">${lines.map(([w, t]) => `<div><span class="tag">${w === "F" ? "女" : w === "M" ? "男" : "　"}</span> <span class="jp">${esc(t)}</span> ${sayBtn(t)}</div>`).join("")}${it.en ? `<div class="muted">${esc(it.en)}</div>` : ""}</div>`;
+};
+function lmPaint() {
+  const box = $("#lmbox"); if (!box || !LM) return;
+  const q = LM.qs[LM.i], it = q.it, picked = LM.picks[LM.i], done = picked !== undefined, P = LPART[q.part];
+  const printed = q.part === "task" || q.part === "point" || (done && LM.mode === "practice");
+  box.innerHTML = `<div class="spread small muted"><span>${P[0]} · ${esc(P[1])}</span><span>Q${LM.i + 1}/${LM.qs.length}</span></div>
+    <div class="prog"><div style="width:${pct(LM.i, LM.qs.length)}%"></div></div>
+    <div class="front">${q.part === "utter" ? `<div class="lmpic" aria-hidden="true">${it.pic}</div><div class="big-en">${esc(it.sit)}</div>` : ""}
+      ${q.part === "task" || q.part === "point" ? `<div class="jp">${LM.phase === "play" && !done ? `<span class="muted small">Read the choices while you listen.</span>` : `<b>${esc(it.q)}</b>`}</div>` : ""}
+      <div class="small muted">${LM.phase === "play" ? "🔊 Listening…" : done ? "" : `Choose an answer${LM.mode === "exam" ? ` <span id="lmleft"></span>` : ""}`}</div>
+      <div class="opts">${q.opts.map((o, k) => { const cls = done && LM.mode === "practice" ? (k === q.ans ? "ok" : k === picked ? "bad" : "") : done && k === picked ? "on" : "";
+        return `<button class="opt ${printed ? "jp" : ""} ${cls}" data-act="lmPick" data-k="${k}" ${LM.phase !== "answer" || done ? "disabled" : ""}><span class="k">${k + 1}</span>${printed ? esc(o) : "　"}</button>`; }).join("")}</div></div>
+    ${done && LM.mode === "practice" ? `<div class="ans ${picked === q.ans ? "ok" : "bad"}">${picked === q.ans ? "✓ Right" : `✗ It was ${q.ans + 1}: <span class="jp">${esc(q.opts[q.ans])}</span>`}</div>${lmTranscript(q)}<div class="bar"><button class="btn ghost" data-act="lmReplay">↻ Hear it again</button><button class="btn big" data-act="lmNext">Next</button></div>` : ""}
+    ${!done && LM.mode === "practice" && LM.phase === "answer" ? `<div class="bar"><button class="btn ghost sm" data-act="lmReplay">↻ Hear it again</button></div>` : ""}`;
+}
+ACTS.lmPick = d => {
+  if (!LM || LM.picks[LM.i] !== undefined || LM.phase !== "answer") return;
+  const q = LM.qs[LM.i], k = +d.k, ok = k === q.ans; if (k >= q.opts.length) return; LM.picks[LM.i] = k;
+  if (LM.mode === "practice") { drillLog("jlisten", ok, "listen:jlpt"); speechSynthesis.cancel(); LM.token++; lmPaint(); return; }
+  weakLog("listen:jlpt", ok); const Lg = logDay(); Lg.dr = (Lg.dr || 0) + 1; save();
+  lmPaint(); setTimeout(() => ACTS.lmNext(), 500);
+};
+ACTS.lmNext = () => { if (!LM) return; LM.i++; if (LM.i >= LM.qs.length) return lmFinish(); lmPlay(); };
+ACTS.lmReplay = () => { if (!LM) return; const keep = LM.picks[LM.i]; LM.token++; if (keep !== undefined) { const tok = LM.token; (async () => { const it = LM.qs[LM.i].it, q = LM.qs[LM.i]; const lines = q.part === "quick" ? [it.line] : q.part === "utter" ? [["N", it.q]] : it.lines; for (const [w, t] of lines) { if (!lmAlive(tok)) return; await lmSay(t, w); await wait(350); } })(); } else lmPlay(); };
+ACTS.lmQuit = () => { if (LM) LM.token++; speechSynthesis.cancel(); LM = null; go("#drills/jlisten"); };
+function lmFinish() {
+  speechSynthesis.cancel(); LM.token++;
+  const secs = {}; LM.qs.forEach((q, i) => { const k = "聴解・" + LPART[q.part][0], s = (secs[k] = secs[k] || [0, 0]); s[1]++; if (LM.picks[i] === q.ans) s[0]++; });
+  const ok = Object.values(secs).reduce((a, s) => a + s[0], 0), n = LM.qs.length, scaled = Math.round((60 * ok) / n);
+  if (LM.mode === "exam") { S.tests.push({ id: Date.now(), date: today(), kind: "listening", lv: 5, sections: secs, pct: pct(ok, n), mins: Math.round((Date.now() - LM.start) / 60000) }); imLog("a", (Date.now() - LM.start) / 1000); save(); fx("done"); }
+  const T = LM; LM = null;
+  const wrong = T.qs.map((q, i) => [q, i]).filter(([q, i]) => T.picks[i] !== q.ans);
+  app().innerHTML = `<section class="card"><h2>${T.mode === "exam" ? `Listening: ${scaled}/60` : `${ok}/${n} right`}</h2>
+    ${T.mode === "exam" ? `<p>${scaled >= 19 ? `<span class="oktxt">Above the section minimum (19/60)</span>` : `<span class="badtxt">Below the section minimum (19/60)</span>`}. A real pass also needs 80/180 overall.</p>` : ""}
+    <table class="vt">${Object.entries(secs).map(([k, s]) => `<tr><td class="jp">${k.replace("聴解・", "")}</td><td>${s[0]}/${s[1]}</td><td>${bar(pct(s[0], s[1]))}</td></tr>`).join("")}</table>
+    ${wrong.length ? `<h3>Listen again to what you missed (${wrong.length})</h3><ol class="wrong">${wrong.map(([q, i]) => `<li><div class="small">Your answer: <span class="badtxt">${T.picks[i] >= 0 ? esc(q.opts[T.picks[i]]) : "(no answer)"}</span> · Correct: <span class="oktxt jp">${esc(q.opts[q.ans])}</span></div>${lmTranscript(q)}</li>`).join("")}</ol>` : "<p>Every answer right!</p>"}
+    <div class="bar"><a class="btn" href="#drills/jlisten">Back</a><a class="btn ghost" href="#stats">Exam forecast</a></div></section>`;
+}
+VIEWS.lmock = () => {
+  if (!LM) return go("#drills/jlisten");
+  app().innerHTML = `<section class="card session"><div id="lmbox"></div><div class="bar"><a class="small muted" href="#" data-act="lmQuit">Quit</a></div></section>`;
+  if (LM.picks[LM.i] === undefined && LM.phase === "play") lmPlay(); else lmPaint();
+};
+document.addEventListener("keydown", e => {
+  if (location.hash !== "#lmock" || !LM || e.target.matches("input,textarea")) return;
+  if (/^[1-4]$/.test(e.key)) ACTS.lmPick({ k: +e.key - 1 });
+  else if (e.key === "Enter" && LM.mode === "practice" && LM.picks[LM.i] !== undefined) ACTS.lmNext();
+});
+DRILL_VIEWS.jlisten = () => {
+  const last = S.tests.filter(t => t.kind === "listening").slice(-3).reverse();
+  drillShell("jlisten", `${canSpeak() ? "" : noVoice()}
+    <p class="small">The N5 listening section has four kinds of question. You hear each conversation <b>once</b>; in parts 3 and 4 even the choices are only spoken, never printed. Women and men are told apart by voice pitch.</p>
+    <div class="tests"><button class="tbtn cur" data-act="lmStart"><b>Listening mock</b><span>24 questions like the real exam (7 + 6 + 5 + 6), about 15 minutes · no replays · 12 seconds to answer · scored out of 60</span></button>
+    ${Object.entries(LPART).map(([k, [jp, en]]) => `<button class="tbtn" data-act="lmStart" data-part="${k}"><b><span class="jp">${jp}</span> · ${esc(en)}</b><span>Practice: 5 questions, replay as often as you like, transcript and translation after each</span></button>`).join("")}</div>
+    ${last.length ? `<h3>Recent mocks</h3><table class="vt">${last.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${Math.round(t.pct * 0.6)}/60</td><td>${bar(t.pct)}</td></tr>`).join("")}</table>` : ""}
+    <p class="small muted">Questions written for this app in the format of the official N5 samples. For the real thing, the official sample audio is under <a href="#test">Test</a>.</p>`);
+};
+
+// ---- Import your own cards from a spreadsheet or Anki, and export them ----
+let IMP = null;
+function importHTML() {
+  return `<details class="card fold" id="impCard" ${IMP ? "open" : ""}><summary><h2>Import from Anki or a spreadsheet</h2></summary>
+    <p class="small muted">A CSV or TSV file with one card per line: Japanese, reading and meaning in any order. From Anki: <b>File → Export → Notes in Plain Text</b> (furigana like <span class="jp">日本[にほん]</span> is understood). Words already in the course become those cards, with their audio, kanji and examples.</p>
+    <div class="bar"><label class="btn ghost">Choose file<input type="file" id="impCsv" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden></label><button class="btn ghost" data-act="mexport">Export my cards (.tsv for Anki)</button></div>
+    <textarea id="impPaste" class="jp" rows="3" placeholder="…or paste lines here, e.g.&#10;猫,ねこ,cat"></textarea><button class="btn ghost sm" data-act="impPaste">Read pasted lines</button>
+    <div id="impBox"></div></details>`;
+}
+function impLoad(text, name) {
+  const rows = CARDIO.parse(text).filter(r => r.some(Boolean));
+  if (!rows.length) return alert("No lines found.");
+  const g = CARDIO.guess(rows);
+  IMP = { rows, w: g.w, r: g.r, e: g.e, note: -1, header: g.header, deck: (name || "Imported").replace(/\.[^.]+$/, "").slice(0, 40), perDay: 20 };
+  impPaint();
+}
+function impPlan() {
+  const out = [], seen = new Set(); let skip = 0, dup = 0;
+  for (const row of IMP.rows.slice(IMP.header ? 1 : 0)) {
+    const raw = (row[IMP.w] || "").trim(); if (!raw || !IS_JP.test(raw)) { skip++; continue; }
+    const fu = CARDIO.furigana(raw); let r = IMP.r >= 0 ? (row[IMP.r] || "").trim() : "";
+    r = r ? (/[a-z]/i.test(r) && !IS_JP.test(r) ? IME.toKana(r.toLowerCase()) : CARDIO.furigana(r).w) : fu.r || (HAS_KANJI.test(fu.w) ? "" : fu.w);
+    const e = IMP.e >= 0 ? (row[IMP.e] || "").trim() : "", note = IMP.note >= 0 ? (row[IMP.note] || "").trim() : "";
+    const key = fu.w + "|" + r; if (seen.has(key)) { dup++; continue; } seen.add(key);
+    const built = (VOCAB_BY_READING[r] || []).find(i => i.w === fu.w) || (!r && ALL("vocab").map(id => ITEMS[id]).find(i => i.w === fu.w));
+    if (built) { if (S.cards[built.id]) dup++; else out.push({ built: built.id }); continue; }
+    const id = "c:" + hashId(fu.w + "|" + r); if (S.custom[id]) { dup++; continue; }
+    if (!e) { skip++; continue; }
+    out.push({ card: { id, w: fu.w, r, e, deck: IMP.deck || "Imported", note, added: today() } });
+  }
+  return { out, skip, dup };
+}
+function impPaint() {
+  const box = $("#impBox"); if (!box || !IMP) return;
+  const n = Math.max(...IMP.rows.slice(0, 50).map(r => r.length)), col = (name, k, opt) => `<label>${name} <select data-imp="${k}">${opt ? `<option value="-1">(none)</option>` : ""}${[...Array(n).keys()].map(i => `<option value="${i}" ${IMP[k] === i ? "selected" : ""}>Column ${i + 1}: ${esc((IMP.rows[IMP.header ? 1 : 0] || [])[i] || "").slice(0, 20)}</option>`).join("")}</select></label>`;
+  const plan = impPlan(), nb = plan.out.filter(x => x.built).length, nc = plan.out.length - nb;
+  box.innerHTML = `<div class="setform">${col("Japanese", "w")}${col("Reading", "r", 1)}${col("Meaning", "e", 1)}${col("Note", "note", 1)}
+    <label class="chk"><input type="checkbox" data-imp="header" ${IMP.header ? "checked" : ""}> The first line is a header</label>
+    <label>Deck <input class="search" data-imp="deck" value="${esc(IMP.deck)}"></label>
+    <label>New cards a day <span class="small muted">(they're spread out so your reviews don't pile up)</span><input type="number" min="1" max="500" data-imp="perDay" value="${IMP.perDay}" style="width:100px"></label></div>
+    <table class="vt small">${IMP.rows.slice(IMP.header ? 1 : 0, (IMP.header ? 1 : 0) + 5).map(r => `<tr><td class="jp">${esc(r[IMP.w] || "")}</td><td class="jp">${esc(IMP.r >= 0 ? r[IMP.r] || "" : "")}</td><td>${esc(IMP.e >= 0 ? r[IMP.e] || "" : "")}</td></tr>`).join("")}</table>
+    <p class="small">${nc} new card${nc === 1 ? "" : "s"}${nb ? ` + ${nb} from the course` : ""}${plan.dup ? ` · ${plan.dup} you already have` : ""}${plan.skip ? ` · ${plan.skip} skipped (no Japanese or no meaning)` : ""}${plan.out.length ? ` · spread over ${Math.ceil(plan.out.length / IMP.perDay)} day${plan.out.length > IMP.perDay ? "s" : ""}` : ""}</p>
+    <div class="bar"><button class="btn" data-act="impGo" ${plan.out.length ? "" : "disabled"}>Import ${plan.out.length}</button><button class="btn ghost" data-act="impCancel">Cancel</button></div>`;
+  $$("[data-imp]", box).forEach(el => el.addEventListener("change", () => { const k = el.dataset.imp; IMP[k] = k === "header" ? el.checked : k === "deck" ? el.value.trim() : k === "perDay" ? Math.max(1, +el.value || 20) : +el.value; impPaint(); }));
+}
+ACTS.impPaste = () => impLoad($("#impPaste").value, "Imported");
+ACTS.impCancel = () => { IMP = null; $("#impBox").innerHTML = ""; };
+ACTS.impGo = () => {
+  const { out } = impPlan(), per = IMP.perDay;
+  out.forEach((x, i) => {
+    const id = x.built || x.card.id;
+    if (x.card) { S.custom[id] = x.card; addCustom(x.card); }
+    S.cards[id] = { due: addDays(today(), Math.floor(i / per)), ivl: 0, s: 0, d: 0, reps: 0, lapses: 0, last: 0, lastDay: null, added: today() };
+  });
+  CUSTOM_BY_W = null; save(); const deck = IMP.deck; IMP = null;
+  alert(`Imported ${out.length} cards. ${Math.min(per, out.length)} are in today's reviews; the rest arrive ${per} a day.`);
+  go("#mine/" + encodeURIComponent(deck)); render();
+};
+ACTS.mexport = () => {
+  const cs = Object.values(S.custom); if (!cs.length) return alert("You have no cards of your own yet.");
+  const f = x => String(x || "").replace(/[\t\n\r]+/g, " ");
+  saveText(`n5-dojo-my-cards-${today()}.tsv`, "#separator:tab\n#html:false\n#columns:Japanese\tReading\tMeaning\tDeck\tNote\n" + cs.map(c => [c.w, c.r, c.e, c.deck || "My cards", c.note || c.src].map(f).join("\t")).join("\n") + "\n", "text/tab-separated-values");
+};
+{
+  const mine = VIEWS.mine;
+  VIEWS.mine = a => {
+    mine(a); app().insertAdjacentHTML("beforeend", importHTML()); impPaint();
+    $("#impCsv").addEventListener("change", async e => { const file = e.target.files[0]; if (file) impLoad(await file.text(), file.name); });
+  };
+}
+
+// ---- Share text into the Reader: from the phone's share menu (installed web app or Android app) ----
+let SHARE_NOTE = null;
+function shareIn(title, text, url) {
+  title = String(title || "").trim(); text = String(text || "").trim(); url = String(url || "").trim();
+  if (!url) { const m = /https?:\/\/\S+/.exec(text); if (m) { url = m[0]; if (!IS_JP.test(text.replace(url, "").replace(title, ""))) text = text.replace(url, "").trim(); } }
+  const body = text.replace(url, "").trim();
+  if (IS_JP.test(body) && body.replace(/\s/g, "").length > 15) {
+    const item = { id: "u" + hashId(body.slice(0, 2000) + Date.now()), title: (title || body.replace(/\s+/g, "").slice(0, 16) + "…").slice(0, 80), text: body.slice(0, 60000), added: today(), url };
+    if (rdSave([item, ...rdTexts()].slice(0, 30))) { location.hash = "#reader/" + encodeURIComponent(item.id); return; }
+  }
+  SHARE_NOTE = { title: title || body, url };
+  location.hash = "#reader";
+}
+{
+  const reader = VIEWS.reader;
+  VIEWS.reader = id => {
+    reader(id); if (id) return;
+    const card = $("#rdForm") && $("#rdForm").closest(".card");
+    if (SHARE_NOTE && card) {
+      const n = SHARE_NOTE; SHARE_NOTE = null;
+      card.insertAdjacentHTML("afterbegin", `<div class="note">You shared ${n.url ? `a link: <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title || n.url)}</a>` : "something without enough Japanese text"}. Open it, select the article text, copy it and paste it below${navigator.clipboard && navigator.clipboard.readText ? " (or tap <b>Paste</b>)" : ""}. Sharing a <b>text selection</b> instead of the link opens it here straight away.</div>`);
+      if (n.title && IS_JP.test(n.title)) $("#rdForm").t.value = n.title.slice(0, 80);
+    }
+    if (navigator.clipboard && navigator.clipboard.readText && $("#rdForm")) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost"; b.textContent = "📋 Paste"; b.dataset.act = "rdPaste";
+      $("#rdForm .bar").appendChild(b);
+    }
+  };
+}
+ACTS.rdPaste = async () => {
+  try { const t = await navigator.clipboard.readText(); if (!t || !IS_JP.test(t)) return alert("The clipboard has no Japanese text."); $("#rdForm").x.value = t; $("#rdForm").x.focus(); }
+  catch { alert("This browser won't let the app read the clipboard. Long-press the box and choose Paste."); }
+};
+// web share target: the installed app opens n5-dojo.html?title=…&text=…&url=…
+function takeShared() {
+  const q = new URLSearchParams(location.search);
+  if (q.has("text") || q.has("url") || q.has("title")) { history.replaceState(null, "", location.pathname + (location.hash || "#reader")); shareIn(q.get("title"), q.get("text"), q.get("url")); }
+  if (window.AndroidApp && typeof AndroidApp.takeShared === "function") { const j = AndroidApp.takeShared(); if (j) { try { const o = JSON.parse(j); shareIn(o.title, o.text, ""); } catch { /* ignore a bad payload */ } } }
+}
+window.dojoShared = () => { takeShared(); render(); }; // the Android app calls this when something is shared while it's open
+
+// ---------- Books with audio: a graded reader's pages (images) + its narration, read along page by page ----------
+// Made for free graded readers such as Tadoku's (pages as images, one MP3 per book). Files stay in this browser (IndexedDB), never in exports.
+const BK_KEY = "n5dojo.books";
+const bkList = () => { try { return JSON.parse(localStorage.getItem(BK_KEY)) || []; } catch { return []; } };
+const bkSave = a => { try { localStorage.setItem(BK_KEY, JSON.stringify(a)); return true; } catch { alert("This browser's storage is full: delete a book first."); return false; } };
+const bkGet = id => bkList().find(b => b.id === id);
+const bkPut = b => bkSave(bkList().map(x => (x.id === b.id ? b : x)));
+/** Page texts: blank-line-separated blocks, or "--- " lines between pages. */
+const bkPages = text => String(text || "").replace(/\r/g, "").replace(/^\s*-{3,}.*$/gm, "\n").split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+const natCmp = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+function booksHTML() {
+  const bs = bkList();
+  return `<section class="card" id="bkCard"><h2>Books with audio</h2>
+    <p class="small muted">A graded reader's pages plus its narration, like the free books on <a href="https://tadoku.org/japanese/free-books-en/" target="_blank" rel="noopener">Tadoku</a> (save the page images from <i>Read for free</i>, and the book's MP3). Tap along once to mark the page turns; after that the audio turns the pages for you. Add the text too and every word gets its colour and meaning.</p>
+    ${bs.length ? bs.map(b => `<div class="row"><a href="#book/${encodeURIComponent(b.id)}" class="jp">${esc(b.title)}</a><span class="small muted">${b.pages} pages${b.audio ? " · audio" : ""}${b.times && b.times.length ? " · timed" : ""}</span><span class="sp"></span><button class="btn ghost sm" data-act="bkDel" data-id="${esc(b.id)}" aria-label="Delete">✕</button></div>`).join("") : ""}
+    <details class="wpaste" ${bs.length ? "" : "open"}><summary class="small">Add a book</summary>
+      <form id="bkForm" class="setform"><label>Title <input name="t" class="search jp" placeholder="e.g. おばあちゃんがいない" autocomplete="off"></label>
+        <label>Page images <span class="small muted">(pick them all at once; they're ordered by file name)</span><input type="file" name="img" accept="image/*" multiple required></label>
+        <label>Narration <span class="small muted">(optional: the book's MP3)</span><input type="file" name="aud" accept="audio/*,.mp3,.m4a"></label>
+        <label>Text <span class="small muted">(optional: one block per page, separated by a blank line)</span><textarea name="x" class="jp" rows="4" placeholder="Page 1 text&#10;&#10;Page 2 text"></textarea></label>
+        <button class="btn">Add book</button><span class="small muted" id="bkstat"></span></form></details>
+    <p class="small muted">Tadoku's books are free for personal reading (CC BY-NC-ND); keep them for your own study.</p></section>`;
+}
+function booksWire() {
+  const f = $("#bkForm"); if (!f) return;
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const imgs = [...f.img.files].sort((a, b) => natCmp(a.name, b.name)); if (!imgs.length) return;
+    const id = "bk" + Date.now().toString(36), aud = f.aud.files[0], st = $("#bkstat");
+    st.textContent = "Saving…";
+    for (let i = 0; i < imgs.length; i++) if ((await clipPut(`${id}:p${i}`, imgs[i])) === null && !window.indexedDB) return alert("This browser can't store files.");
+    if (aud) await clipPut(`${id}:a`, aud);
+    const title = f.t.value.trim() || (aud ? aud.name : imgs[0].name).replace(/\.[^.]+$/, "").replace(/^f\d+[a-z]-/, "");
+    const b = { id, title, pages: imgs.length, audio: !!aud, text: f.x.value.trim() ? bkPages(f.x.value) : [], times: [], added: today() };
+    if (bkSave([b, ...bkList()])) go("#book/" + id);
+  });
+}
+ACTS.bkDel = async d => {
+  const b = bkGet(d.id); if (!b || !confirm(`Delete "${b.title}" and its files from this browser?`)) return;
+  for (let i = 0; i < b.pages; i++) await clipDel(`${b.id}:p${i}`); await clipDel(`${b.id}:a`);
+  bkSave(bkList().filter(x => x.id !== b.id)); render();
+};
+{
+  const reader = VIEWS.reader;
+  VIEWS.reader = id => { reader(id); if (id) return; const first = $(".card"); if (first) { first.insertAdjacentHTML("afterend", booksHTML()); booksWire(); } };
+}
+
+let BK = null;
+const BK_URLS = []; const bkFree = () => { while (BK_URLS.length) URL.revokeObjectURL(BK_URLS.pop()); };
+VIEWS.book = async id => {
+  id = decodeURIComponent(id || ""); const b = bkGet(id); if (!b) return go("#reader");
+  if (!BK || BK.id !== id) { bkFree(); BK = { id, page: 0, syncing: false, pauseEach: !!S.settings.bkPause, imgs: [] }; }
+  const audio = b.audio ? await clipGet(`${id}:a`) : null;
+  if (location.hash !== "#book/" + encodeURIComponent(id)) return;
+  const timed = b.times && b.times.length === b.pages;
+  app().innerHTML = `<section class="card bkcard"><div class="spread small muted"><a href="#reader">← Reader</a><span id="bkp"></span></div>
+    <h2 class="jp">${esc(b.title)}</h2>
+    ${audio ? `<audio id="bka" controls preload="auto"></audio>
+      <div class="wctl small">${BK.syncing ? `<button class="btn wtap-go" data-bk="mark">● Page turns</button><button class="btn ghost sm" data-bk="cancel">Cancel</button><span class="muted">Play, then tap the moment each new page starts.</span>`
+        : `<button class="btn ghost sm" data-bk="sync">${timed ? "Re-time pages" : "⏱ Time the pages"}</button>${timed ? `<button class="pill sm tg ${BK.pauseEach ? "on" : ""}" data-bk="pause" aria-pressed="${BK.pauseEach}">Pause after each page</button>` : ""}
+        <span class="sp"></span>${[0.75, 1].map(r => `<button class="pill sm" data-bkr="${r}">${r}×</button>`).join("")}`}</div>` : `<p class="small muted">No narration. ${canSpeak() && b.text.length ? "▶ reads the page text with the Japanese voice." : ""}</p>`}
+    <div class="bkpage"><button class="bknav" data-bk="prev" aria-label="Previous page">‹</button><img id="bkimg" alt="Page"><button class="bknav" data-bk="next" aria-label="Next page">›</button></div>
+    <div class="bar center"><button class="btn" data-bk="play">▶ This page</button></div>
+    <div id="bktext" class="rdtext jp"></div></section>
+    <div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
+  const a = $("#bka"), img = $("#bkimg");
+  if (a && audio) { const u = URL.createObjectURL(audio); BK_URLS.push(u); a.src = u; a.playbackRate = S.settings.bkRate || 1; }
+  const pageAt = t => { let p = 0; (b.times || []).forEach((s, i) => { if (t + 0.05 >= s) p = i; }); return p; };
+  const endOf = p => (b.times[p + 1] != null ? b.times[p + 1] : Infinity);
+  let words = [];
+  const show = async p => {
+    BK.page = Math.max(0, Math.min(b.pages - 1, p)); $("#bkp").textContent = `Page ${BK.page + 1} / ${b.pages}`;
+    if (!BK.imgs[BK.page]) { const blob = await clipGet(`${id}:p${BK.page}`); if (blob) { BK.imgs[BK.page] = URL.createObjectURL(blob); BK_URLS.push(BK.imgs[BK.page]); } }
+    if (img) img.src = BK.imgs[BK.page] || "";
+    const t = b.text[BK.page] || "", box = $("#bktext"); if (!box) return;
+    if (!t) { box.innerHTML = ""; return; }
+    const sents = rdSplit(t).flat(); words = sents.map(x => wWords(x)); const st = kwStats(words), known = knownSets().kanji;
+    box.innerHTML = sents.map((s, li) => `<span class="rs">${words[li].map((w, j) => rdTok(w, li, j, st.per[li] ? st.per[li][j] : null, "normal", known)).join("")}</span>`).join("");
+  };
+  KW_REFRESH = () => show(BK.page);
+  if (!WNLP) loadNLP().then(n => { WNLP = n; if ($("#bktext")) show(BK.page); });
+  await show(BK.page);
+  const playPage = async () => {
+    if (a && timed) { a.currentTime = b.times[BK.page]; BK.stopAt = BK.pauseEach ? endOf(BK.page) : null; a.play().catch(() => {}); return; }
+    if (a) { a.play().catch(() => {}); return; }
+    for (const s of rdSplit(b.text[BK.page] || "").flat()) { if (!(await speakAsync(s))) break; }
+  };
+  $(".bkcard").addEventListener("click", e => {
+    const t = e.target.closest("[data-bk],[data-bkr]"); const tk = e.target.closest("[data-w]");
+    if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(words[li][j]); return; }
+    if (!t) return;
+    if (t.dataset.bkr) { S.settings.bkRate = a.playbackRate = +t.dataset.bkr; save(); return; }
+    const k = t.dataset.bk;
+    if (k === "prev" || k === "next") { const p = BK.page + (k === "next" ? 1 : -1); show(p); if (a && timed && !a.paused) { a.currentTime = b.times[BK.page]; BK.stopAt = BK.pauseEach ? endOf(BK.page) : null; } }
+    else if (k === "play") playPage();
+    else if (k === "pause") { BK.pauseEach = S.settings.bkPause = !BK.pauseEach; save(); render(); }
+    else if (k === "sync") { BK.syncing = true; BK.marks = [0]; show(0); render(); }
+    else if (k === "cancel") { BK.syncing = false; render(); }
+    else if (k === "mark") {
+      if (a.paused) { if (BK.marks.length === 1) a.currentTime = 0; a.play().catch(() => {}); return; }
+      BK.marks.push(Math.max(BK.marks[BK.marks.length - 1] + 0.3, a.currentTime - 0.2)); show(BK.marks.length - 1);
+      if (BK.marks.length >= b.pages) { b.times = BK.marks; bkPut(b); BK.syncing = false; render(); }
+    }
+  });
+  if (img) {
+    let x0 = null; img.addEventListener("pointerdown", e => (x0 = e.clientX));
+    img.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) $(`[data-bk=${dx < 0 ? "next" : "prev"}]`).click(); });
+  }
+  if (a) a.addEventListener("timeupdate", () => {
+    if (BK.syncing) return;
+    if (BK.stopAt != null && a.currentTime >= BK.stopAt - 0.05) { a.pause(); BK.stopAt = null; return; }
+    if (timed) { const p = pageAt(a.currentTime); if (p !== BK.page) show(p); }
+  });
+  // time: narration playing counts as listening, otherwise looking at the page counts as reading
+  let touch = Date.now(); const tch = () => (touch = Date.now()); document.addEventListener("pointerdown", tch, { passive: true });
+  const h = setInterval(() => {
+    if (!$(".bkcard") || !BK || BK.id !== id) { clearInterval(h); document.removeEventListener("pointerdown", tch); imFlush(); if (a) a.pause(); return; }
+    if (a && !a.paused) imLog("a", 5); else if (document.visibilityState === "visible" && Date.now() - touch < 90000) imLog("r", 5);
+  }, 5000);
+};
+
 // ---------- boot ----------
 // Installable app (manifest + offline cache) only when served over http(s); a file:// page can't use either
 if (/^https?:/.test(location.protocol)) {
@@ -4991,6 +5592,7 @@ if (/^https?:/.test(location.protocol)) {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
 }
 streakUpkeep();
+takeShared();
 render();
 scheduleReminder();
 autoSync();

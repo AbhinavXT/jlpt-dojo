@@ -5,6 +5,7 @@ if (/^https?:/.test(location.protocol)) {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
 }
 streakUpkeep();
+takeShared();
 render();
 scheduleReminder();
 autoSync();

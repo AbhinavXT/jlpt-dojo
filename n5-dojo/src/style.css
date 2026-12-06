@@ -322,6 +322,7 @@ table.exam td{vertical-align:top}
 .rsb{border:none;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0 2px;vertical-align:super}
 .rsb.on{color:var(--mid)}
 .srcs{display:grid;gap:8px}
+.wfind h3{margin:10px 0 6px}.wfind summary{font-weight:600;color:var(--text)}.wcode{display:block;white-space:pre;overflow-x:auto;margin-top:4px;padding:6px 8px;border-radius:8px;background:var(--line);font-size:12px;user-select:all}
 .src{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:var(--surface2);text-decoration:none;color:var(--text)}
 .src .tag{align-self:flex-start;margin:2px 0}
 .chart.im{grid-template-columns:repeat(14,1fr)}.chart.im span{background:var(--grammar)}
@@ -345,3 +346,10 @@ table.exam td{vertical-align:top}
 .tfix{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
 .tform{margin-top:10px}.tform textarea{width:100%;font-size:18px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
 .rdplay{display:inline-flex;gap:6px;white-space:nowrap}
+
+.midtxt{color:var(--mid)}
+.fc .row{gap:8px}.mbar.fcbar{position:relative;width:45%;height:10px;overflow:visible}.mbar.fcbar span{border-radius:4px}.mbar.fcbar i{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.7}
+.lmpic{font-size:56px;line-height:1.2}.lmtx{margin:10px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);display:grid;gap:4px;text-align:left}
+.opt.on{outline:2px solid var(--vocab)}
+.bkpage{display:flex;align-items:center;gap:4px;margin:8px 0}.bkpage img{flex:1;min-width:0;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--surface2);touch-action:pan-y}
+.bknav{border:none;background:none;font-size:32px;color:var(--muted);padding:0 4px;cursor:pointer}#bka{width:100%;margin:6px 0}

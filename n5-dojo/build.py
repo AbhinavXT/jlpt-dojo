@@ -44,6 +44,7 @@ def write_pwa(version):
     """Installable-app files next to n5-dojo.html. Used only when the folder is served over http(s)."""
     manifest = {"name": "N5 Dojo", "short_name": "N5 Dojo", "description": "Offline JLPT trainer: kana, vocab, kanji, grammar, drills and mocks.",
                 "start_url": "n5-dojo.html#today", "scope": "./", "display": "standalone", "background_color": "#f6f5f1", "theme_color": "#b33a2f",
+                "share_target": {"action": "n5-dojo.html", "method": "GET", "params": {"title": "title", "text": "text", "url": "url"}},
                 "icons": [{"src": "n5-dojo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
                           {"src": "n5-dojo-icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable"},
                           {"src": "n5-dojo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
@@ -54,7 +55,7 @@ def write_pwa(version):
     sw = (SRC / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", version)
     (JP / "sw.js").write_text(sw, encoding="utf-8")
 
-APP_FILES = ["writer.js", "app.js", "immerse.js", "audio.js", "talk.js", "boot.js"]  # boot.js last: it renders the first view
+APP_FILES = ["writer.js", "app.js", "immerse.js", "audio.js", "talk.js", "exam.js", "books.js", "boot.js"]  # boot.js last: it renders the first view
 
 def main():
     vocab = load_vocab()
@@ -65,7 +66,7 @@ def main():
     for const, name in [("EXAMPLES", "examples.json"), ("SENTENCES", "sentences.json"), ("PARTS", "parts.json"), ("PITCH", "pitch.json")]:
         data += f"const {const} = " + (SRC / "data" / name).read_text(encoding="utf-8") + ";\n"
     for name in ["core.js", "data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js",
-                 "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "curriculum.js"]:
+                 "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"]:
         data += (SRC / name).read_text(encoding="utf-8") + "\n"
     html = (SRC / "template.html").read_text(encoding="utf-8")
     favicon = "data:image/svg+xml," + urllib.parse.quote((ICONS / "icon.svg").read_text(encoding="utf-8").strip(), safe=" =:/")

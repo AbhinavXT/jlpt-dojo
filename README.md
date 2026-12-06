@@ -43,13 +43,23 @@ npm run check    # all of the above
 CI (`.github/workflows/ci.yml`) rebuilds the app, fails if the committed `n5-dojo.html` is stale, and runs both test suites.
 
 ## Learning from real Japanese
-- **Watch / Music:** a video or song plus its subtitle or lyric file. Every word is coloured known (green), learning (yellow) or new (orange underline). The coverage panel says how much of the episode you already know and lists its new words, most frequent first, to learn or mark as known/ignored. Lines with exactly one new word are marked *1 new*. Also: loop a line, *Hear first* (lines stay blurred until you tap), dictation on any line, and starring a line saves its **real audio** with the card (Chrome/Android; kept in the browser, not in exports).
+- **Watch / Music:** a video or song plus its subtitle or lyric file. Every word is coloured known (green), learning (yellow) or new (orange underline). The coverage panel says how much of the episode you already know and lists its new words, most frequent first, to learn or mark as known/ignored. Lines with exactly one new word are marked *1 new*. Also: loop a line, *Hear first* (lines stay blurred until you tap), dictation on any line, and starring a line saves its **real audio** with the card (Chrome/Android; kept in the browser, not in exports). Before you load anything, Watch lists where to find Japanese subtitle files (Jimaku, Kitsunekko, YouTube captions via yt-dlp) and beginner-friendly videos.
 - **Reader (More → Reader):** paste any text (NHK News Web Easy, a graded reader) or open the built-in passages. Same colours and coverage, tap a word for its meaning, hear each sentence or the whole text, save sentences as cards. *Easier* shows furigana on everything and the translation, *Normal* only over kanji you haven't learned, *Harder* nothing.
 - **Hands-free review:** your due words as an audio course for walking or commuting: prompt, a pause to answer out loud, the answer twice, an example sentence. Mark ✓/✗ (or let the mic check you) to grade due cards. Keeps the screen on; headphone buttons pause and skip.
 - **Pitch accent drill (Drills):** say a word with が after it and see your voice's pitch drawn over its high/low pattern; each rise and fall is checked. Runs on the device.
 - **Conversation partner (optional, online):** role-plays (café, station, self-introduction, free talk…) at your level, using the words you know, with a correction and a hint for every message. Needs your own Anthropic API key, which stays in that browser (never in exports or sync); usage is billed to your account.
+- **Books with audio (Reader):** a graded reader's page images plus its narration, such as the free books and MP3s on [Tadoku](https://tadoku.org/japanese/free-books-en/). Tap along once to mark the page turns; then the audio turns the pages, *Pause after each page* gives you time to read, and any page can be replayed. Add the text and every word gets its colour and meaning. Files stay in the browser (not in exports).
+- **Share to the Dojo:** share a text selection from any app (browser, NHK Easy, lyrics) to the installed app or the Android app and it opens in the Reader. Sharing a link explains how to bring its text in.
 - **Time and streak:** time in Watch, Music, Reader, hands-free and conversation counts toward a daily listening/reading goal and the streak; Stats shows hours against the level's estimate. A streak freeze, earned every 7 days in a row (up to 2), covers a missed day.
 - **Typed grammar:** grammar cards you know well (7+ days) ask you to type the missing part instead of picking it.
+
+## Exam prep
+- **Exam forecast (Stats, and Today twice a week):** a rough JLPT score for your exam date from what you know now, what you'll add at your current pace, and your recent mocks, with the real pass rules (total and every section minimum) and the three things that would raise it most.
+- **JLPT listening (Drills → JLPT listening, or Test):** the four N5 listening question types (課題理解, ポイント理解, 発話表現, 即時応答) with conversations in two voices. Practise one type with replays and transcripts, or take the 24-question mock: each clip plays once, 12 seconds to answer, scored out of 60.
+
+## Your own cards
+- **Import:** More → My cards → *Import from Anki or a spreadsheet* reads CSV/TSV and Anki's *Notes in Plain Text* export (furigana like 日本[にほん] is understood). Pick the columns, and new cards are spread over days. Words already in the course become those cards.
+- **Export:** a tab-separated file Anki can import.
 
 ## Progress and sync
 Progress is stored in each browser. Two ways to keep devices in step:

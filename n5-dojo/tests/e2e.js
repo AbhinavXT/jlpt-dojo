@@ -206,7 +206,10 @@ const errs = [];
 
   // 8b. Watch → Music: song + pasted plain lyrics, tap-along timing, English by line, .lrc export, modes kept apart
   const wav = (() => { const sr = 8000, n = sr * 20, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); return b; })();
-  await go("#watch"); await p.click("[data-wm=music]");
+  await go("#watch");
+  if (!(await p.$(".wfind[open] a[href*='jimaku']")) || !(await p.$(".wfind .wcode"))) throw new Error("Watch should show where to find videos and subtitles before anything is loaded");
+  await p.click("[data-wm=music]");
+  if (await p.$(".wfind")) throw new Error("the video sources belong to video mode, not music");
   if (!(await p.$(".wvid.audio"))) throw new Error("music mode should use the audio player");
   await p.setInputFiles("#wfv", { name: "song.wav", mimeType: "audio/wav", buffer: wav });
   await p.click(".wpaste summary"); await p.fill("#wptxt", "[Verse]\n君の名は\n\n空を見る\n終わり"); await p.click("[data-wp=jp]");
@@ -348,6 +351,55 @@ const errs = [];
   await ev(() => mergeState({ cards: {}, kw: { テスト語: 2 }, log: { "2026-01-02": { r: 0, ok: 0, n: 0, sec: 0, im: { w: 600 } } }, freeze: { n: 2, at: 99 } }, false));
   if (!(await ev(() => S.kw["テスト語"] === 2 && S.log["2026-01-02"].im.w === 600 && S.freeze.at === 99))) throw new Error("merge of v2.2 data");
   log("v2.2: Watch coverage + word marks + hear-first/loop, Reader (support levels, sentence cards, read-all), hands-free, pitch analysis, typed grammar, streak freeze, conversation (mocked API), immersion stats, merge");
+
+  // 8z. v2.3: listening mock, exam forecast, card import/export, share into the Reader
+  await go("#drills/jlisten"); await p.click("[data-act=lmStart][data-part=quick]");
+  for (let i = 0; i < 5; i++) {
+    await p.waitForSelector(".opt:not([disabled])", { timeout: 8000 }); await p.click(".opt >> nth=0");
+    await p.waitForSelector(".lmtx"); if (i === 0 && !(await ev(() => window.__spoken.some(t => /^いち、/.test(t))))) throw new Error("quick-response choices should be spoken");
+    await p.click("[data-act=lmNext]");
+  }
+  await p.waitForSelector("text=right");
+  await p.click("text=Back"); await p.click("[data-act=lmStart]:not([data-part])");
+  const nq = await ev(() => LM.qs.length); if (nq !== 24) throw new Error("listening mock should have 24 questions, has " + nq);
+  for (let i = 0; i < 24; i++) { await p.waitForSelector(".opt:not([disabled])", { timeout: 8000 }); await p.keyboard.press(String(1 + (i % 3))); await p.waitForTimeout(650); }
+  await p.waitForSelector("text=/Listening: \\d+\\/60/");
+  if (!(await ev(() => S.tests.some(t => t.kind === "listening" && Object.keys(t.sections).length === 4)))) throw new Error("listening mock should be saved with its 4 parts");
+  await shot("29-listening-result");
+  await go("#stats"); if (!(await p.$(".fc .fcbar")) || !/about \d+\/180/.test(await p.textContent(".fc"))) throw new Error("exam forecast on Stats");
+  await shot("30-forecast");
+  await go("#mine"); await p.click("#impCard summary");
+  await p.setInputFiles("#impCsv", { name: "Genki 3.txt", mimeType: "text/plain", buffer: Buffer.from("#separator:tab\n#html:true\n猫\tねこ\tcat\n雨[あめ]\t\train\n猫舌[ねこじた]\t\t<i>can&#39;t take hot food</i>\nとけい\ttokei\twatch; clock\n") });
+  await p.waitForSelector("[data-act=impGo]:not([disabled])");
+  if (!/2 new cards \+ \d+ from the course/.test(await p.textContent("#impBox"))) throw new Error("import plan: " + await p.textContent("#impBox"));
+  await p.fill("[data-imp=perDay]", "1"); await p.dispatchEvent("[data-imp=perDay]", "change");
+  await p.click("[data-act=impGo]");
+  const imp = await ev(() => Object.values(S.custom).filter(c => c.deck === "Genki 3").map(c => [c.w, c.r, c.e, S.cards[c.id].due]));
+  if (imp.length !== 2 || !imp.some(c => c[0] === "猫舌" && c[1] === "ねこじた" && c[2] === "can't take hot food") || !imp.some(c => c[0] === "とけい" && c[1] === "とけい")) throw new Error("imported cards " + JSON.stringify(imp));
+  if (new Set(imp.map(c => c[3])).size !== 2) throw new Error("imported cards should be spread one a day");
+  await p.click("#impCard summary"); const [tsv] = await Promise.all([p.waitForEvent("download"), p.click("[data-act=mexport]")]);
+  if (!fs.readFileSync(await tsv.path(), "utf8").includes("猫舌\tねこじた\tcan't take hot food\tGenki 3")) throw new Error("tsv export");
+  await p.goto(URL.replace("n5-dojo.html", "n5-dojo.html?title=" + encodeURIComponent("天気") + "&text=" + encodeURIComponent("きょうは いい 天気です。あしたは 雨が ふります。") + "&url=" + encodeURIComponent("https://example.com/a")));
+  await p.waitForSelector("#rdtext"); if (!(await p.textContent("h2")).includes("天気") || /title=/.test(await ev(() => location.href))) throw new Error("shared text should open in the Reader");
+  await p.goto(URL.replace("n5-dojo.html", "n5-dojo.html?text=" + encodeURIComponent("https://www3.nhk.or.jp/news/easy/x.html")));
+  await p.waitForSelector("#rdForm"); if (!(await p.$(".note a[href*='nhk']"))) throw new Error("a shared link should explain how to bring the text in");
+
+  // books with audio: page images + narration, tap-along page timing, text with word colours
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await go("#reader"); await p.fill("#bkForm [name=t]", "おばあちゃん");
+  await p.setInputFiles("#bkForm [name=img]", [{ name: "f0116s02-x.jpg", mimeType: "image/png", buffer: png }, { name: "f0116s01-x.jpg", mimeType: "image/png", buffer: png }]);
+  await p.setInputFiles("#bkForm [name=aud]", { name: "f0116a-x.wav", mimeType: "audio/wav", buffer: wav });
+  await p.fill("#bkForm [name=x]", "きょうは いい 天気です。\n\nおばあちゃんが いません。");
+  await p.click("#bkForm button"); await p.waitForSelector("#bkimg[src^='blob:']");
+  if ((await p.textContent("#bkp")) !== "Page 1 / 2" || !(await p.$("#bktext [data-w]"))) throw new Error("book page 1 with its text");
+  await p.click("[data-bk=next]"); await p.waitForFunction(() => document.querySelector("#bkp").textContent === "Page 2 / 2" && document.querySelector("#bktext").textContent.includes("おばあちゃん"));
+  await p.click("[data-bk=sync]"); await p.click("[data-bk=mark]"); await p.waitForTimeout(900); await p.click("[data-bk=mark]");
+  await p.waitForSelector("[data-bk=pause]");
+  const times = await ev(() => bkList()[0].times); if (times.length !== 2 || times[0] !== 0 || !(times[1] > 0.2)) throw new Error("page times " + JSON.stringify(times));
+  await shot("31-book");
+  await go("#reader"); await p.click("[data-act=bkDel]"); await p.waitForTimeout(200);
+  if ((await ev(() => bkList().length)) !== 0) throw new Error("book delete");
+  log("v2.3: JLPT listening practice + 24-question mock, exam forecast, Anki/CSV import (spread, course matches) + TSV export, share into the Reader, books with audio");
 
   // 9. desktop screenshots
   const d = await b.newPage({ viewport: { width: 1200, height: 900 } }); await d.addInitScript(fakeVoice);

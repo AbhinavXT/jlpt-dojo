@@ -235,9 +235,9 @@ function drillLog(name, ok, tag) {
 function weakLog(tag, ok) { const w = (S.weak = S.weak || {}); w[tag] = ((w[tag] || "") + (ok ? "1" : "0")).slice(-20); }
 const WEAK_NAME = {
   "conj:": f => `Conjugation: ${(CONJ.VFORMS[f] || CONJ.AFORMS[f] || [f])[0]}`, "kana:": ch => `Reading ${ch} (${KANA_R[ch] || ""})`, "num:": k => `Numbers: ${{ num: "plain numbers", yen: "prices", time: "clock times", date: "dates", week: "days of the week", counter: "counters" }[k] || k}`,
-  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds", show: "lines from shows" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)", "pitch:": () => "Pitch accent"
+  "listen:": m => `Listening: ${{ sounds: "kana sounds", words: "words", pairs: "similar sounds", show: "lines from shows", jlpt: "JLPT-style questions" }[m] || m}`, "type:": t => `${TYPE_LABEL[t] || t} cards`, "say:": () => "Pronunciation (Say it)", "pitch:": () => "Pitch accent"
 };
-const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => (m === "show" ? "#watch" : `#drills/listen/${m}`), "type:": () => "#stats", "say:": () => "#drills/say", "pitch:": () => "#drills/pitch" };
+const WEAK_LINK = { "conj:": f => `#drills/conj/${f}`, "kana:": ch => `#drills/kana/${encodeURIComponent(ch)}`, "num:": () => "#drills/num", "listen:": m => (m === "show" ? "#watch" : m === "jlpt" ? "#drills/jlisten" : `#drills/listen/${m}`), "type:": () => "#stats", "say:": () => "#drills/say", "pitch:": () => "#drills/pitch" };
 function weakSpots(max = 3) {
   const out = [];
   for (const [tag, bits] of Object.entries(S.weak || {})) {
@@ -337,14 +337,14 @@ function speak(t, rate) {
   u.voice = JA_VOICE; u.lang = JA_VOICE.lang; u.rate = rate || S.settings.rate; speechSynthesis.speak(u);
 }
 /** Speak and resolve when done (true) or when it couldn't be spoken (false). lang "en" uses an English voice if there is one. */
-function speakAsync(t, { rate, lang = "ja" } = {}) {
+function speakAsync(t, { rate, lang = "ja", pitch } = {}) {
   const voice = lang === "en" ? EN_VOICE : JA_VOICE;
   if (!voice || !S.settings.tts || !t) return Promise.resolve(false);
   return new Promise(res => {
     let done = false; const fin = ok => { if (!done) { done = true; clearTimeout(guard); res(ok); } };
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(lang === "en" ? String(t) : String(t).replace(/＿＿/g, "").replace(/[～〜]/g, "").replace(/\s+/g, " "));
-    u.voice = voice; u.lang = voice.lang; u.rate = rate || (lang === "en" ? 1 : S.settings.rate);
+    u.voice = voice; u.lang = voice.lang; u.rate = rate || (lang === "en" ? 1 : S.settings.rate); if (pitch) u.pitch = pitch;
     u.onend = () => fin(true); u.onerror = () => fin(false);
     const guard = setTimeout(() => fin(true), 4000 + String(t).length * 300); // some engines never fire onend
     speechSynthesis.speak(u);
@@ -406,7 +406,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => { const t = e.target; if (t.matches("[data-task]")) { S.tasks[t.dataset.task] = t.checked; save(); } });
 // Phones show 4 main tabs + More in a bottom bar; More lists the rest.
-const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree"];
+const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree", "lmock", "book"];
 VIEWS.more = () => {
   const tiles = [["#reader", "読", "Reader", "Any Japanese text, coloured by what you know"], ["#handsfree", "耳", "Hands-free", "Review out loud while walking or commuting"], ["#talk", "話", "Conversation", "Role-play with an AI partner at your level"],
     ["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
@@ -483,6 +483,7 @@ VIEWS.today = () => {
     : `<div class="note">You're <b>${behind} items</b> behind the plan. No problem: after reviews, do one extra Learn batch a day and you'll catch up.</div>`) : ""}
   ${exportOld && nCards ? `<div class="note">Back up your progress: <a href="#settings">Settings → Export or Sync</a> (last: ${S.lastExport ? fmtDate(S.lastExport.slice(0, 10)) : "never"}).</div>` : ""}
   ${startHere()}
+  ${forecastHTML(true)}
   ${weeklySummaryHTML(true)}
   <section class="card plan"><h2>Today's plan</h2>
     <h3>1 · Reviews <span class="muted small">~10–15 min</span></h3>
@@ -856,7 +857,8 @@ const DRILLS = {
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
-  pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."]
+  pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
+  jlisten: ["JLPT listening (聴解)", "The four N5 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -867,7 +869,7 @@ VIEWS.drills = (name, arg) => {
    <div class="pills"><a class="pill" href="#handsfree">🎧 Hands-free review</a><a class="pill" href="#reader">📖 Reader</a><a class="pill" href="#talk">💬 Conversation</a><a class="pill" href="#watch">🎬 Watch</a></div>
    <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k], today_ = ((S.log[today()] || {}).dd || {})[k];
      const need = k === "sent" ? [sentencePool(false).length, 15, "readable sentences"] : k === "dict" ? [readableWords(20).length, 4, "readable words"] : null, lock = need && need[0] < need[1];
-     const voice = ["listen", "dict"].includes(k) && !canSpeak();
+     const voice = ["listen", "dict", "jlisten"].includes(k) && !canSpeak();
      const tag = (today_ ? ` <span class="tag okt">✓ today</span>` : "") + (["listen", "kread", "phrases"].includes(k) ? ' <span class="tag">beginner</span>' : "") + (voice ? ' <span class="tag">needs a Japanese voice</span>' : "");
      const lockHTML = lock ? `<span class="small lockline">Unlocks at ${need[1]} ${need[2]}: you have ${need[0]}. Learn more kana to get there.<span class="mbar wide"><span class="mid" style="width:${pct(need[0], need[1])}%"></span></span></span>` : "";
      return `<a class="tbtn ${lock ? "locked" : ""}" href="#drills/${k}"><b>${t}${tag}</b><span>${d}</span>${lockHTML}${s && s.n ? `<span class="small">${s.n} done · ${pct(s.ok, s.n)}% correct</span>` : ""}</a>`; }).join("")}</div></section>`;
@@ -1459,6 +1461,7 @@ VIEWS.test = () => {
       ${lv === 5 ? `<button class="tbtn" data-act="test" data-kind="kana"><b>Kana test</b><span>40 random kana · untimed · weeks 1–2 checkpoint</span></button>` : ""}
       <button class="tbtn" data-act="test" data-kind="quick"><b>Quick test</b><span>15 questions from everything you've learned · instant feedback</span></button>
       ${LEVELS.map(l => `<button class="tbtn ${l === lv ? "cur" : ""}" data-act="test" data-kind="full" data-lv="${l}"><b>N${l} full mock${l === lv ? " (your level)" : ""}</b><span>~${l >= 4 ? 45 : 37}${canSpeak() ? "+" : ""} questions: vocab, kanji, grammar${l >= 4 ? ", sentence order" : ""}, reading${canSpeak() ? ", listening" : ""} · ${LV[l].mock} min · results at the end</span></button>`).join("")}
+      <a class="tbtn" href="#drills/jlisten"><b>N5 listening mock (聴解)</b><span>24 questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
     </div>${canSpeak() ? "" : `<p class="small muted">Listening sections need a Japanese voice (see Settings).</p>`}</section>
   <details class="card fold"><summary><h2>How the N${lv} exam works</h2></summary>${examFormatHTML(lv)}</details>
   <section class="card"><h2>Official JLPT N5 sample test</h2>
@@ -1560,10 +1563,11 @@ VIEWS.stats = () => {
   const fc = []; for (let k = 0; k < 30; k++) { const d = addDays(today(), k); fc.push([d, Object.entries(S.cards).filter(([id, c]) => ITEMS[id] && (k ? c.due === d : c.due <= d)).length]); }
   const maxF = Math.max(10, ...fc.map(x => x[1]));
   const Rs = Object.values(S.cards).map(retrievNow).filter(x => x !== null);
-  const mocks = S.tests.filter(t => t.kind === "full" || t.kind === "official").slice(-10);
+  const mocks = S.tests.filter(t => t.kind === "full" || t.kind === "official" || t.kind === "listening").slice(-10);
   const drills = Object.entries(S.drills).filter(([k]) => DRILLS[k]);
   const ws = weakSpots(6);
   app().innerHTML = `${weeklySummaryHTML(false)}
+  ${forecastHTML(false)}
   <section class="card"><h2>Memory</h2><div class="stats3"><div><b>${nCards}</b><span>cards</span></div><div><b>${Rs.length ? Math.round((100 * Rs.reduce((a, b) => a + b, 0)) / Rs.length) + "%" : "—"}</b><span>${Rs.length ? "est. recall now (FSRS)" : "recall: after your first reviews"}</span></div><div><b>${streak()}</b><span>day streak</span></div></div></section>
   ${immersionHTML()}
   <section class="card"><h2>Weak spots</h2>${ws.length ? `<p class="small muted">From your last 20 answers in each skill. Under 75% shows up here and becomes your drill of the day.</p>${ws.map(x => `<div class="row"><span>${esc(x.name)}</span><span class="sp"></span>${bar(x.acc)} <span class="small">${x.acc}%</span><a class="btn ghost sm" href="${x.link}">Practise</a></div>`).join("")}` : `<p class="muted">None right now. Skills show up here once you get under 75% in one (after at least 5 tries).</p>`}</section>
@@ -1909,8 +1913,9 @@ VIEWS.watch = () => {
     <div class="wmode" role="tablist"><button class="pill sm tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video + subtitles</button><button class="pill sm tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music + lyrics</button></div>
     <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${ck(W.url)}${mu ? "Song" : "Video"}<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${ck(W.jp.length)}Japanese ${mu ? "lyrics" : "subs"}<input type="file" id="wfj" accept="${subs}" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${ck(W.en.length)}English ${mu ? "translation" : "subs"}<input type="file" id="wfe" accept="${subs}" hidden></label>
     <span class="small muted" id="wstat"></span></div>
+    ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
     ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
-      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : ""}
+      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
     <video id="wvid" class="wvid ${mu ? "audio" : ""}" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
     ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
