@@ -1,1 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#b33a2f"/><text x="256" y="350" font-size="300" text-anchor="middle" fill="#fff" font-family="Hiragino Sans,Noto Sans JP,sans-serif">道</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#d9553a"/><stop offset="1" stop-color="#8f2620"/>
+ </linearGradient>
+ <radialGradient id="sun" cx=".5" cy=".42" r=".6">
+  <stop offset="0" stop-color="#fff8ea"/><stop offset="1" stop-color="#f3dfc0"/>
+ </radialGradient>
+</defs>
+<circle cx="256" cy="236" r="128" fill="url(#sun)"/>
+<g fill="#1e1a1d">
+ <path d="M96,150 Q140,172 256,174 Q372,172 416,150 L406,186 Q370,198 256,200 Q142,198 106,186 Z"/>
+ <rect x="140" y="198" width="232" height="14"/>
+ <rect x="148" y="252" width="216" height="18"/>
+ <rect x="248" y="210" width="16" height="44"/>
+ <path d="M177,210 L197,210 L203,396 L169,396 Z"/>
+ <path d="M315,210 L335,210 L343,396 L309,396 Z"/>
+ <rect x="163" y="392" width="46" height="12" rx="3"/>
+ <rect x="303" y="392" width="46" height="12" rx="3"/>
+</g>
+<g stroke="#fff3e0" stroke-linecap="round" fill="none" opacity=".45">
+ <path d="M128,428 H384" stroke-width="7"/>
+ <path d="M184,452 H328" stroke-width="6"/>
+</g></svg>

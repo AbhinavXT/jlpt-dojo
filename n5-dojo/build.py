@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build n5-dojo.html (single offline file) from src/ + jlpt_vocab.csv.
 Usage: python3 n5-dojo/build.py"""
-import csv, hashlib, json, pathlib, re
+import csv, hashlib, json, pathlib, re, urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
@@ -36,15 +36,21 @@ def load_vocab():
         levels[lv].sort(key=lambda x: (x[0].startswith("～"), -freq.get(f"{x[0]}|{x[1]}", 0), len(x[1]), x[1]))
     return levels
 
-ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#b33a2f"/><text x="256" y="350" font-size="300" text-anchor="middle" fill="#fff" font-family="Hiragino Sans,Noto Sans JP,sans-serif">道</text></svg>\n"""
+ICONS = SRC / "icons"  # torii-and-sun app icon; PNGs are rendered from icon-maskable.svg (see icons/README.md)
+ICON_FILES = {"icon.svg": "n5-dojo-icon.svg", "icon-maskable.svg": "n5-dojo-icon-maskable.svg",
+              "icon-192.png": "n5-dojo-icon-192.png", "icon-512.png": "n5-dojo-icon-512.png", "icon-180.png": "apple-touch-icon.png"}
 
 def write_pwa(version):
     """Installable-app files next to n5-dojo.html. Used only when the folder is served over http(s)."""
     manifest = {"name": "N5 Dojo", "short_name": "N5 Dojo", "description": "Offline JLPT trainer: kana, vocab, kanji, grammar, drills and mocks.",
                 "start_url": "n5-dojo.html#today", "scope": "./", "display": "standalone", "background_color": "#f6f5f1", "theme_color": "#b33a2f",
-                "icons": [{"src": "n5-dojo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
+                "icons": [{"src": "n5-dojo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+                          {"src": "n5-dojo-icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable"},
+                          {"src": "n5-dojo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+                          {"src": "n5-dojo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
     (JP / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    (JP / "n5-dojo-icon.svg").write_text(ICON, encoding="utf-8")
+    for src, dst in ICON_FILES.items():
+        (JP / dst).write_bytes((ICONS / src).read_bytes())
     sw = (SRC / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", version)
     (JP / "sw.js").write_text(sw, encoding="utf-8")
 
@@ -62,6 +68,8 @@ def main():
                  "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "curriculum.js"]:
         data += (SRC / name).read_text(encoding="utf-8") + "\n"
     html = (SRC / "template.html").read_text(encoding="utf-8")
+    favicon = "data:image/svg+xml," + urllib.parse.quote((ICONS / "icon.svg").read_text(encoding="utf-8").strip(), safe=" =:/")
+    html = html.replace("__FAVICON__", favicon, 1)
     for tag, content in [("/*CSS*/", (SRC / "style.css").read_text(encoding="utf-8")),
                          ("/*DATA*/", data), ("/*APP*/", "\n".join((SRC / f).read_text(encoding="utf-8") for f in APP_FILES))]:
         assert "</script" not in content.lower() or tag == "/*CSS*/", tag
