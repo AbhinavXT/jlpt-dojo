@@ -106,7 +106,7 @@ const TYPES = ["kana", "vocab", "kanji", "grammar"];
 
 // ---------- state ----------
 const KEY = "n5dojo.v1";
-const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", writing: true, furi: false, fx: true, cap: 0 },
+const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", jpfont: "mincho", writing: true, furi: false, fx: true, cap: 0 },
   cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, weak: {}, lastExport: null, created: today() });
 let S;
 function migrate(s) {
@@ -141,8 +141,26 @@ backfillWriting();
 // Your own cards (typed in, or lines saved from Watch) live in S.custom and join ITEMS like built-in ones
 const addCustom = c => { ITEMS[c.id] = Object.assign({ lv: 0 }, c, { type: "custom" }); };
 Object.values(S.custom).forEach(addCustom);
-const applyTheme = () => { const t = S.settings.theme; if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); };
+// Traditional palettes: [id, seal, name, note, [bg, text, accent, accent-ink]]. "light"/"dark" keep their old ids so saved settings carry over.
+const THEMES = [
+  ["auto", "自", "Auto", "Washi by day, Sumi by night", ["linear-gradient(135deg,#f2ead9 68%,#15120f 68%)", "#2a2420", "#b23a2a", "#fff"]],
+  ["light", "和", "Washi", "Paper, ink and vermilion", ["#f2ead9", "#2a2420", "#b23a2a", "#fff"]],
+  ["dark", "墨", "Sumi", "Ink-black night", ["#15120f", "#ede3d1", "#e0705a", "#1c0f0b"]],
+  ["sakura", "桜", "Sakura", "Cherry-blossom pink", ["#f9eeee", "#3a282d", "#b23d5d", "#fff"]],
+  ["ai", "藍", "Ai", "Indigo-dyed cotton", ["#ebeef3", "#1b2333", "#264478", "#fff"]],
+  ["matcha", "茶", "Matcha", "Green tea and bamboo", ["#ecefdf", "#252a1c", "#55732a", "#fff"]],
+  ["momiji", "紅", "Momiji", "Autumn maple", ["#f5eadc", "#33231a", "#b8481b", "#fff"]],
+  ["yozakura", "夜", "Yozakura", "Cherry blossoms at night", ["#13111b", "#eee7f1", "#f0a3bb", "#2a1320"]],
+  ["kon", "紺", "Kon", "Navy lacquer and gold", ["#0e1524", "#ebe5d6", "#d6ae58", "#1a1407"]]];
+const applyTheme = () => {
+  const t = THEMES.some(x => x[0] === S.settings.theme) ? S.settings.theme : "auto", root = document.documentElement;
+  if (t === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", t);
+  if (S.settings.jpfont === "gothic") root.setAttribute("data-jpfont", "gothic"); else root.removeAttribute("data-jpfont");
+  const m = document.querySelector('meta[name="theme-color"]'), c = getComputedStyle(root).getPropertyValue("--surface").trim();
+  if (m && c) m.setAttribute("content", c);
+};
 applyTheme();
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) { }
 
 // ---------- schedule ----------
 const L = () => S.settings.level;
@@ -1595,7 +1613,9 @@ VIEWS.settings = () => {
       <label>Plan start (Monday of week 1) <input type="date" name="start" value="${s.start}"></label>
       <label>Exam date <input type="date" name="exam" value="${s.exam}"></label>
       <label>Target recall (FSRS desired retention): <b id="retv">${Math.round(s.retention * 100)}%</b> <input type="range" name="retention" min="0.8" max="0.95" step="0.01" value="${s.retention}"><span class="small muted">Higher means more reviews but fewer forgotten cards. 90% is the usual sweet spot.</span></label>
-      <label>Theme <select name="theme">${["auto", "light", "dark"].map(t => `<option ${t === s.theme ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Theme <select name="theme">${THEMES.map(t => `<option value="${t[0]}" ${t[0] === s.theme ? "selected" : ""}>${t[1]} ${t[2]}</option>`).join("")}</select></label>
+      <div class="thms" role="group" aria-label="Theme">${THEMES.map(([id, seal, name, note, c]) => `<button type="button" class="thm ${id === s.theme ? "on" : ""}" data-thm="${id}" style="--b:${c[0]};--t:${c[1]};--a:${c[2]};--ai:${c[3]}"><span class="sw">${seal}</span><b>${name}</b><span>${note}</span></button>`).join("")}</div>
+      <label>Japanese display font <select name="jpfont"><option value="mincho" ${s.jpfont !== "gothic" ? "selected" : ""}>明朝 Mincho: brush-like serif, as in printed books and the JLPT</option><option value="gothic" ${s.jpfont === "gothic" ? "selected" : ""}>ゴシック Gothic: plain sans</option></select></label>
       <label class="chk"><input type="checkbox" name="tts" ${s.tts ? "checked" : ""}> Japanese text-to-speech ${JA_VOICE ? `<span class="oktxt small">(voice: ${esc(JA_VOICE.name)})</span>` : `<span class="badtxt small">(no Japanese voice found)</span>`}</label>
       <label>Speech rate <input type="range" name="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}"> <button type="button" class="btn ghost" data-say="にほんごを べんきょうしています。">Test</button></label>
       <label class="chk"><input type="checkbox" name="writing" ${s.writing !== false ? "checked" : ""}> Writing cards: handwrite every kana and kanji you learn, checked stroke by stroke (strongly recommended)</label>
@@ -1625,10 +1645,15 @@ VIEWS.settings = () => {
   <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). Watch dictionary (Android app): JMdict © Electronic Dictionary Research and Development Group (EDRDG licence, CC BY-SA 4.0), via scriptin/jmdict-simplified; word splitting by kuromoji.js (Apache-2.0) with the IPADIC dictionary (© NAIST, IPADIC licence). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
   <section class="card"><h2>Danger zone</h2><button class="btn danger" data-act="reset">Reset all progress</button></section>`;
   const f = $("#setForm"); f.retention.addEventListener("input", () => ($("#retv").textContent = Math.round(f.retention.value * 100) + "%"));
+  // Themes and font preview (and save) the moment you pick them
+  const pickTheme = t => { S.settings.theme = t; f.theme.value = t; save(); applyTheme(); document.querySelectorAll(".thm").forEach(b => b.classList.toggle("on", b.dataset.thm === t)); };
+  f.theme.addEventListener("change", () => pickTheme(f.theme.value));
+  document.querySelectorAll(".thm").forEach(b => b.addEventListener("click", () => pickTheme(b.dataset.thm)));
+  f.jpfont.addEventListener("change", () => { S.settings.jpfont = f.jpfont.value; save(); applyTheme(); });
   f.addEventListener("submit", e => {
     e.preventDefault(); const fd = new FormData(f);
     if (!fd.get("start") || !fd.get("exam")) return alert("Both dates are required.");
-    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), imGoal: Math.max(0, +fd.get("imGoal") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
+    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), imGoal: Math.max(0, +fd.get("imGoal") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme"), jpfont: fd.get("jpfont") });
     save(); computeUnlocks(); applyTheme(); backfillWriting(); alert("Saved."); render();
   });
   talkSettingsWire();

@@ -5,26 +5,55 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22112%22 fill=%22url%28%23bg%29%22/%3E%0A%3Cdefs%3E%0A %3ClinearGradient id=%22bg%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%0A  %3Cstop offset=%220%22 stop-color=%22%23d9553a%22/%3E%3Cstop offset=%221%22 stop-color=%22%238f2620%22/%3E%0A %3C/linearGradient%3E%0A %3CradialGradient id=%22sun%22 cx=%22.5%22 cy=%22.42%22 r=%22.6%22%3E%0A  %3Cstop offset=%220%22 stop-color=%22%23fff8ea%22/%3E%3Cstop offset=%221%22 stop-color=%22%23f3dfc0%22/%3E%0A %3C/radialGradient%3E%0A%3C/defs%3E%0A%3Ccircle cx=%22256%22 cy=%22236%22 r=%22128%22 fill=%22url%28%23sun%29%22/%3E%0A%3Cg fill=%22%231e1a1d%22%3E%0A %3Cpath d=%22M96%2C150 Q140%2C172 256%2C174 Q372%2C172 416%2C150 L406%2C186 Q370%2C198 256%2C200 Q142%2C198 106%2C186 Z%22/%3E%0A %3Crect x=%22140%22 y=%22198%22 width=%22232%22 height=%2214%22/%3E%0A %3Crect x=%22148%22 y=%22252%22 width=%22216%22 height=%2218%22/%3E%0A %3Crect x=%22248%22 y=%22210%22 width=%2216%22 height=%2244%22/%3E%0A %3Cpath d=%22M177%2C210 L197%2C210 L203%2C396 L169%2C396 Z%22/%3E%0A %3Cpath d=%22M315%2C210 L335%2C210 L343%2C396 L309%2C396 Z%22/%3E%0A %3Crect x=%22163%22 y=%22392%22 width=%2246%22 height=%2212%22 rx=%223%22/%3E%0A %3Crect x=%22303%22 y=%22392%22 width=%2246%22 height=%2212%22 rx=%223%22/%3E%0A%3C/g%3E%0A%3Cg stroke=%22%23fff3e0%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.45%22%3E%0A %3Cpath d=%22M128%2C428 H384%22 stroke-width=%227%22/%3E%0A %3Cpath d=%22M184%2C452 H328%22 stroke-width=%226%22/%3E%0A%3C/g%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#b33a2f">
+<meta name="theme-color" content="#fbf7ee">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>N5 Dojo</title>
 <meta name="description" content="Offline JLPT trainer N5 to N1: kana, vocab, kanji, grammar, FSRS spaced repetition, drills, stroke order, mock tests and level plans.">
 <style>
+/* ---- Themes: traditional Japanese palettes. Default (and "light") is 和紙 Washi; "dark" is 墨 Sumi ---- */
 :root{
-  --bg:#f6f5f1;--surface:#ffffff;--surface2:#efede7;--text:#1f1d1a;--muted:#6b665e;--line:#dedad2;
-  --accent:#b33a2f;--accent-ink:#fff;--ok:#2f7d4f;--bad:#b33a2f;--mid:#c08a1e;
-  --kana:#6a4fb3;--vocab:#2d6fa3;--kanji:#b33a2f;--grammar:#2f7d4f;
-  --radius:12px;--jp:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif;
+  --bg:#f2ead9;--surface:#fbf7ee;--surface2:#ece2cd;--text:#2a2420;--muted:#75685a;--line:#dacdb3;
+  --accent:#b23a2a;--accent-ink:#fff;--ok:#4b7a39;--bad:#b23a2a;--mid:#b07e22;
+  --kana:#6b4c9a;--vocab:#2b5a87;--kanji:#b23a2a;--grammar:#4b7a39;
+  --radius:10px;--shadow:0 1px 0 rgba(60,40,20,.04),0 8px 22px -16px rgba(60,40,20,.35);--grain:.5;
+  --jp:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif;
+  --mincho:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Noto Serif CJK JP","Source Han Serif JP","MS PMincho",serif;
   color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#151413;--surface:#1f1e1c;--surface2:#2a2826;--text:#ece8e1;--muted:#a39d93;--line:#3a3734;
-  --accent:#e0675a;--accent-ink:#1a0f0d;--ok:#5cbf85;--bad:#e0675a;--mid:#e0b04a;
-  --kana:#a68cf0;--vocab:#6fb0e6;--kanji:#e0675a;--grammar:#5cbf85;color-scheme:dark;}}
-:root[data-theme="dark"]{--bg:#151413;--surface:#1f1e1c;--surface2:#2a2826;--text:#ece8e1;--muted:#a39d93;--line:#3a3734;
-  --accent:#e0675a;--accent-ink:#1a0f0d;--ok:#5cbf85;--bad:#e0675a;--mid:#e0b04a;--kana:#a68cf0;--vocab:#6fb0e6;--kanji:#e0675a;--grammar:#5cbf85;color-scheme:dark;}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){
+  --bg:#15120f;--surface:#1f1b17;--surface2:#2a251f;--text:#ede3d1;--muted:#a69a86;--line:#3b342b;
+  --accent:#e0705a;--accent-ink:#1c0f0b;--ok:#86b86f;--bad:#e0705a;--mid:#d9aa4e;
+  --kana:#b39ae8;--vocab:#7fb0e0;--kanji:#e0705a;--grammar:#86b86f;--shadow:0 10px 26px -16px rgba(0,0,0,.8);--grain:.22;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#15120f;--surface:#1f1b17;--surface2:#2a251f;--text:#ede3d1;--muted:#a69a86;--line:#3b342b;
+  --accent:#e0705a;--accent-ink:#1c0f0b;--ok:#86b86f;--bad:#e0705a;--mid:#d9aa4e;
+  --kana:#b39ae8;--vocab:#7fb0e0;--kanji:#e0705a;--grammar:#86b86f;--shadow:0 10px 26px -16px rgba(0,0,0,.8);--grain:.22;color-scheme:dark;}
+:root[data-theme="sakura"]{
+  --bg:#f9eeee;--surface:#fffafa;--surface2:#f5e2e5;--text:#3a282d;--muted:#8a6c73;--line:#ebd0d5;
+  --accent:#b23d5d;--accent-ink:#fff;--ok:#4c8559;--bad:#b8352b;--mid:#b6862a;
+  --kana:#7a4fa0;--vocab:#3d6898;--kanji:#b23d5d;--grammar:#4c8559;--shadow:0 8px 22px -16px rgba(120,40,60,.35);}
+:root[data-theme="ai"]{
+  --bg:#ebeef3;--surface:#fafbfd;--surface2:#dfe5ee;--text:#1b2333;--muted:#5a667c;--line:#c9d2df;
+  --accent:#264478;--accent-ink:#fff;--ok:#2f7a4c;--bad:#b23a2a;--mid:#ad7f22;
+  --kana:#6a4fb3;--vocab:#264478;--kanji:#b23a2a;--grammar:#2f7a4c;--shadow:0 8px 22px -16px rgba(20,40,80,.4);}
+:root[data-theme="matcha"]{
+  --bg:#ecefdf;--surface:#fafbf2;--surface2:#e0e5cb;--text:#252a1c;--muted:#666e55;--line:#cdd4b4;
+  --accent:#55732a;--accent-ink:#fff;--ok:#3f7a3a;--bad:#ac412c;--mid:#a87b1f;
+  --kana:#6b4c9a;--vocab:#2f5f86;--kanji:#ac412c;--grammar:#55732a;--shadow:0 8px 22px -16px rgba(50,70,20,.4);}
+:root[data-theme="momiji"]{
+  --bg:#f5eadc;--surface:#fdf7ef;--surface2:#efdec8;--text:#33231a;--muted:#7b6351;--line:#e1cab0;
+  --accent:#b8481b;--accent-ink:#fff;--ok:#5a7631;--bad:#a42e27;--mid:#b07e22;
+  --kana:#76498f;--vocab:#2f5c83;--kanji:#b8481b;--grammar:#5a7631;--shadow:0 8px 22px -16px rgba(110,50,10,.4);}
+:root[data-theme="yozakura"]{
+  --bg:#13111b;--surface:#1c1927;--surface2:#272335;--text:#eee7f1;--muted:#a69db4;--line:#3a3449;
+  --accent:#f0a3bb;--accent-ink:#2a1320;--ok:#80c59b;--bad:#f07d7d;--mid:#e6c26a;
+  --kana:#c4a8f2;--vocab:#90b9ec;--kanji:#f0a3bb;--grammar:#80c59b;--shadow:0 10px 26px -16px rgba(0,0,0,.85);--grain:.2;color-scheme:dark;}
+:root[data-theme="kon"]{
+  --bg:#0e1524;--surface:#162034;--surface2:#1f2a43;--text:#ebe5d6;--muted:#9aa4ba;--line:#2e3a57;
+  --accent:#d6ae58;--accent-ink:#1a1407;--ok:#80c59b;--bad:#ea7b6c;--mid:#e3b552;
+  --kana:#b9a3f0;--vocab:#8fb6ea;--kanji:#ea7b6c;--grammar:#80c59b;--shadow:0 10px 26px -16px rgba(0,0,0,.85);--grain:.2;color-scheme:dark;}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,var(--jp);-webkit-text-size-adjust:100%}
@@ -424,6 +453,79 @@ table.exam td{vertical-align:top}
 .wempty{padding:14px}
 .bkcard .wtools{margin:10px 0 0;padding:0}.bkpage img{box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .srcs{grid-template-columns:minmax(0,1fr)}.src{min-width:0}.wsrc{min-width:0}.wsrc .wfind{margin-bottom:12px}
+/* ==== v2.4 traditional skin: washi grain, hanko seal, mincho type, seigaiha waves ==== */
+:root{--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,var(--mincho)}
+html{scrollbar-color:var(--line) transparent}
+input[type=range],input[type=checkbox],input[type=radio],progress{accent-color:var(--accent)}
+::selection{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+body{position:relative;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:var(--grain);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .22 .22 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .3' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .28 0 0 .4 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E")}
+/* seigaiha (青海波) wave pattern, pure CSS so it follows every theme */
+.hero,.card.empty,.done-card{position:relative;overflow:hidden}
+.hero>*,.card.empty>*,.done-card>*{position:relative;z-index:1}
+.hero::after,.card.empty::after,.done-card::after{content:"";position:absolute;top:0;right:0;bottom:0;width:min(52%,340px);pointer-events:none;z-index:0;
+  --wa:var(--surface);--wb:color-mix(in srgb,var(--accent) 30%,var(--surface));
+  background-color:var(--wa);
+  background-image:
+    radial-gradient(circle at 100% 150%,var(--wa) 24%,var(--wb) 24% 28%,var(--wa) 28% 36%,var(--wb) 36% 40%,transparent 40%),
+    radial-gradient(circle at 0 150%,var(--wa) 24%,var(--wb) 24% 28%,var(--wa) 28% 36%,var(--wb) 36% 40%,transparent 40%),
+    radial-gradient(circle at 50% 100%,var(--wb) 10%,var(--wa) 10% 23%,var(--wb) 23% 30%,var(--wa) 30% 43%,var(--wb) 43% 50%,var(--wa) 50% 63%,var(--wb) 63% 71%,transparent 71%),
+    radial-gradient(circle at 100% 50%,var(--wb) 5%,var(--wa) 5% 15%,var(--wb) 15% 20%,var(--wa) 20% 29%,var(--wb) 29% 34%,var(--wa) 34% 44%,var(--wb) 44% 49%,transparent 49%),
+    radial-gradient(circle at 0 50%,var(--wb) 5%,var(--wa) 5% 15%,var(--wb) 15% 20%,var(--wa) 20% 29%,var(--wb) 29% 34%,var(--wa) 34% 44%,var(--wb) 44% 49%,transparent 49%);
+  background-size:44px 22px;
+  -webkit-mask-image:linear-gradient(to left,rgba(0,0,0,.55),transparent);mask-image:linear-gradient(to left,rgba(0,0,0,.55),transparent)}
+/* header: a lacquered bar with the 道場 seal */
+/* no backdrop-filter on .top on phones: it would trap the fixed bottom tab bar inside the header */
+@media (min-width:641px){.top{background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2)}}
+.top{border-bottom:0;box-shadow:0 1px 0 var(--line),0 3px 0 -2px var(--surface),0 4px 0 -2px var(--line)}
+.brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-size:18px;letter-spacing:.02em}
+.brand .jp{display:inline-grid;place-items:center;writing-mode:vertical-rl;font-family:var(--mincho);font-size:12.5px;font-weight:700;line-height:1;letter-spacing:1px;
+  padding:5px 3px;border-radius:3px;background:var(--accent);color:var(--accent-ink);transform:rotate(-4deg);
+  box-shadow:inset 0 0 0 1.5px var(--accent),inset 0 0 0 2.5px color-mix(in srgb,var(--accent-ink) 70%,transparent),0 1px 3px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media (min-width:641px){
+  nav a{border-radius:0;padding:8px 10px;transition:color .15s,box-shadow .15s}
+  nav a:hover{color:var(--text)}
+  nav a.on{background:transparent;color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+}
+nav a i{font-family:var(--mincho);font-weight:700}
+@media (max-width:640px){
+  nav{background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  nav a.on i{display:grid;place-items:center;width:30px;height:28px;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-size:17px}
+}
+/* type: mincho headings and display Japanese (switchable to gothic in Settings) */
+.hero h1,h2{font-family:var(--serif);font-weight:600;letter-spacing:.01em}
+.card>h2::before,.card>details>summary h2::before,.card>.spread>h2::before{content:"";display:inline-block;width:7px;height:7px;margin:0 10px 0 2px;background:var(--accent);transform:rotate(45deg) translateY(-2px)}
+:root:not([data-jpfont="gothic"]) :is(.huge,.huge2,.xxl,.xl,.sentence,.cloze,.passage,.rdtext,.kcell,.mtile i,.sh-w,.wword,.lmpic,.big-ex){font-family:var(--mincho)}
+.kicker{font-family:var(--serif);letter-spacing:.12em}
+.kicker::before{content:"";display:inline-block;width:20px;height:2px;background:currentColor;vertical-align:middle;margin:-2px 8px 0 0}
+/* surfaces */
+.card,.hero{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 80%,transparent)}
+.hero{border-top:3px solid var(--accent)}
+.stats3 div,.stats4 div{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.stats3 b,.stats4 b,.lvname{font-family:var(--serif)}
+.kcell,.mtile,.tbtn,.opt,.g,.src{transition:border-color .15s,transform .1s,box-shadow .15s}
+.kcell:hover,.mtile:hover,.tbtn:hover{box-shadow:0 6px 16px -10px color-mix(in srgb,var(--accent) 60%,transparent)}
+.mtile{border:1px solid var(--line);background:linear-gradient(180deg,var(--surface),var(--surface2))}
+.mtile i{font-weight:700}
+/* buttons: lacquer and brushed edges */
+.btn{border-radius:7px;letter-spacing:.02em;transition:filter .15s,transform .1s,box-shadow .15s}
+.btn:not(.ghost):not(.danger){background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent) 55%,color-mix(in srgb,var(--accent) 90%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 10px -4px color-mix(in srgb,var(--accent) 70%,transparent)}
+.btn:hover{filter:brightness(1.05)}.btn:active{transform:translateY(1px)}
+.btn.ghost{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.pill{border:1px solid transparent}.pill.on{box-shadow:0 2px 8px -3px color-mix(in srgb,var(--accent) 70%,transparent)}
+.prog{height:5px}.prog div{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,var(--mid)),var(--accent))}
+.search:focus,textarea:focus,select:focus,input[type=date]:focus,input[type=number]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.note{border-left-width:3px;background:color-mix(in srgb,var(--mid) 7%,var(--surface2))}
+.session .back{border-top-style:solid;border-image:linear-gradient(90deg,transparent,var(--line),transparent) 1}
+/* theme picker */
+.thms{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:2px 0 4px}
+.thm{font:inherit;text-align:left;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;padding:10px;border-radius:10px;border:2px solid var(--line);color:var(--t);background:var(--b)}
+.thm .sw{grid-row:span 2;width:30px;height:30px;display:grid;place-items:center;border-radius:4px;background:var(--a);color:var(--ai);font-family:var(--mincho);font-weight:700;font-size:13px;transform:rotate(-4deg);box-shadow:inset 0 0 0 1.5px var(--a),inset 0 0 0 2.5px color-mix(in srgb,var(--ai) 65%,transparent)}
+.thm b{font-family:var(--serif);font-size:15px;line-height:1.1}.thm span:last-child{font-size:11px;opacity:.7;line-height:1.2}
+.thm.on{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (prefers-reduced-motion:reduce){.btn,.kcell,.mtile,.tbtn{transition:none}}
 
 </style>
 </head>
@@ -2771,7 +2873,7 @@ const TYPES = ["kana", "vocab", "kanji", "grammar"];
 
 // ---------- state ----------
 const KEY = "n5dojo.v1";
-const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", writing: true, furi: false, fx: true, cap: 0 },
+const DEFAULTS = () => ({ v: 3, settings: { level: 5, start: "2026-11-30", exam: "2027-07-04", tts: true, rate: 0.85, production: true, retention: 0.9, theme: "auto", jpfont: "mincho", writing: true, furi: false, fx: true, cap: 0 },
   cards: {}, log: {}, tests: [], tasks: {}, drills: {}, read: {}, guide: {}, history: [], custom: {}, weak: {}, lastExport: null, created: today() });
 let S;
 function migrate(s) {
@@ -2806,8 +2908,26 @@ backfillWriting();
 // Your own cards (typed in, or lines saved from Watch) live in S.custom and join ITEMS like built-in ones
 const addCustom = c => { ITEMS[c.id] = Object.assign({ lv: 0 }, c, { type: "custom" }); };
 Object.values(S.custom).forEach(addCustom);
-const applyTheme = () => { const t = S.settings.theme; if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); };
+// Traditional palettes: [id, seal, name, note, [bg, text, accent, accent-ink]]. "light"/"dark" keep their old ids so saved settings carry over.
+const THEMES = [
+  ["auto", "自", "Auto", "Washi by day, Sumi by night", ["linear-gradient(135deg,#f2ead9 68%,#15120f 68%)", "#2a2420", "#b23a2a", "#fff"]],
+  ["light", "和", "Washi", "Paper, ink and vermilion", ["#f2ead9", "#2a2420", "#b23a2a", "#fff"]],
+  ["dark", "墨", "Sumi", "Ink-black night", ["#15120f", "#ede3d1", "#e0705a", "#1c0f0b"]],
+  ["sakura", "桜", "Sakura", "Cherry-blossom pink", ["#f9eeee", "#3a282d", "#b23d5d", "#fff"]],
+  ["ai", "藍", "Ai", "Indigo-dyed cotton", ["#ebeef3", "#1b2333", "#264478", "#fff"]],
+  ["matcha", "茶", "Matcha", "Green tea and bamboo", ["#ecefdf", "#252a1c", "#55732a", "#fff"]],
+  ["momiji", "紅", "Momiji", "Autumn maple", ["#f5eadc", "#33231a", "#b8481b", "#fff"]],
+  ["yozakura", "夜", "Yozakura", "Cherry blossoms at night", ["#13111b", "#eee7f1", "#f0a3bb", "#2a1320"]],
+  ["kon", "紺", "Kon", "Navy lacquer and gold", ["#0e1524", "#ebe5d6", "#d6ae58", "#1a1407"]]];
+const applyTheme = () => {
+  const t = THEMES.some(x => x[0] === S.settings.theme) ? S.settings.theme : "auto", root = document.documentElement;
+  if (t === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", t);
+  if (S.settings.jpfont === "gothic") root.setAttribute("data-jpfont", "gothic"); else root.removeAttribute("data-jpfont");
+  const m = document.querySelector('meta[name="theme-color"]'), c = getComputedStyle(root).getPropertyValue("--surface").trim();
+  if (m && c) m.setAttribute("content", c);
+};
 applyTheme();
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) { }
 
 // ---------- schedule ----------
 const L = () => S.settings.level;
@@ -4260,7 +4380,9 @@ VIEWS.settings = () => {
       <label>Plan start (Monday of week 1) <input type="date" name="start" value="${s.start}"></label>
       <label>Exam date <input type="date" name="exam" value="${s.exam}"></label>
       <label>Target recall (FSRS desired retention): <b id="retv">${Math.round(s.retention * 100)}%</b> <input type="range" name="retention" min="0.8" max="0.95" step="0.01" value="${s.retention}"><span class="small muted">Higher means more reviews but fewer forgotten cards. 90% is the usual sweet spot.</span></label>
-      <label>Theme <select name="theme">${["auto", "light", "dark"].map(t => `<option ${t === s.theme ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Theme <select name="theme">${THEMES.map(t => `<option value="${t[0]}" ${t[0] === s.theme ? "selected" : ""}>${t[1]} ${t[2]}</option>`).join("")}</select></label>
+      <div class="thms" role="group" aria-label="Theme">${THEMES.map(([id, seal, name, note, c]) => `<button type="button" class="thm ${id === s.theme ? "on" : ""}" data-thm="${id}" style="--b:${c[0]};--t:${c[1]};--a:${c[2]};--ai:${c[3]}"><span class="sw">${seal}</span><b>${name}</b><span>${note}</span></button>`).join("")}</div>
+      <label>Japanese display font <select name="jpfont"><option value="mincho" ${s.jpfont !== "gothic" ? "selected" : ""}>明朝 Mincho: brush-like serif, as in printed books and the JLPT</option><option value="gothic" ${s.jpfont === "gothic" ? "selected" : ""}>ゴシック Gothic: plain sans</option></select></label>
       <label class="chk"><input type="checkbox" name="tts" ${s.tts ? "checked" : ""}> Japanese text-to-speech ${JA_VOICE ? `<span class="oktxt small">(voice: ${esc(JA_VOICE.name)})</span>` : `<span class="badtxt small">(no Japanese voice found)</span>`}</label>
       <label>Speech rate <input type="range" name="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}"> <button type="button" class="btn ghost" data-say="にほんごを べんきょうしています。">Test</button></label>
       <label class="chk"><input type="checkbox" name="writing" ${s.writing !== false ? "checked" : ""}> Writing cards: handwrite every kana and kanji you learn, checked stroke by stroke (strongly recommended)</label>
@@ -4290,10 +4412,15 @@ VIEWS.settings = () => {
   <section class="card"><h2>About the data</h2><p class="small muted">Vocabulary: japanese/jlpt_vocab.csv (JLPT lists by level, after J. Waller / tanos.co.uk). Kanji N4–N1: KANJIDIC via davidluzgouveia/kanji-data (EDRDG licence, CC BY-SA 4.0). Stroke order: KanjiVG © Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Scheduler: FSRS-6 default parameters (open-spaced-repetition). Watch dictionary (Android app): JMdict © Electronic Dictionary Research and Development Group (EDRDG licence, CC BY-SA 4.0), via scriptin/jmdict-simplified; word splitting by kuromoji.js (Apache-2.0) with the IPADIC dictionary (© NAIST, IPADIC licence). N5 kanji notes, grammar explanations, reading passages and drills were written for this app. JLPT publishes no official vocabulary or grammar lists, so level placement is approximate.</p></section>
   <section class="card"><h2>Danger zone</h2><button class="btn danger" data-act="reset">Reset all progress</button></section>`;
   const f = $("#setForm"); f.retention.addEventListener("input", () => ($("#retv").textContent = Math.round(f.retention.value * 100) + "%"));
+  // Themes and font preview (and save) the moment you pick them
+  const pickTheme = t => { S.settings.theme = t; f.theme.value = t; save(); applyTheme(); document.querySelectorAll(".thm").forEach(b => b.classList.toggle("on", b.dataset.thm === t)); };
+  f.theme.addEventListener("change", () => pickTheme(f.theme.value));
+  document.querySelectorAll(".thm").forEach(b => b.addEventListener("click", () => pickTheme(b.dataset.thm)));
+  f.jpfont.addEventListener("change", () => { S.settings.jpfont = f.jpfont.value; save(); applyTheme(); });
   f.addEventListener("submit", e => {
     e.preventDefault(); const fd = new FormData(f);
     if (!fd.get("start") || !fd.get("exam")) return alert("Both dates are required.");
-    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), imGoal: Math.max(0, +fd.get("imGoal") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme") });
+    Object.assign(S.settings, { level: +fd.get("level"), start: fd.get("start"), exam: fd.get("exam"), tts: !!fd.get("tts"), production: !!fd.get("production"), writing: !!fd.get("writing"), furi: !!fd.get("furi"), fx: !!fd.get("fx"), cap: Math.max(0, +fd.get("cap") || 0), imGoal: Math.max(0, +fd.get("imGoal") || 0), rate: +fd.get("rate"), retention: +fd.get("retention"), theme: fd.get("theme"), jpfont: fd.get("jpfont") });
     save(); computeUnlocks(); applyTheme(); backfillWriting(); alert("Saved."); render();
   });
   talkSettingsWire();

@@ -1,16 +1,45 @@
+/* ---- Themes: traditional Japanese palettes. Default (and "light") is 和紙 Washi; "dark" is 墨 Sumi ---- */
 :root{
-  --bg:#f6f5f1;--surface:#ffffff;--surface2:#efede7;--text:#1f1d1a;--muted:#6b665e;--line:#dedad2;
-  --accent:#b33a2f;--accent-ink:#fff;--ok:#2f7d4f;--bad:#b33a2f;--mid:#c08a1e;
-  --kana:#6a4fb3;--vocab:#2d6fa3;--kanji:#b33a2f;--grammar:#2f7d4f;
-  --radius:12px;--jp:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif;
+  --bg:#f2ead9;--surface:#fbf7ee;--surface2:#ece2cd;--text:#2a2420;--muted:#75685a;--line:#dacdb3;
+  --accent:#b23a2a;--accent-ink:#fff;--ok:#4b7a39;--bad:#b23a2a;--mid:#b07e22;
+  --kana:#6b4c9a;--vocab:#2b5a87;--kanji:#b23a2a;--grammar:#4b7a39;
+  --radius:10px;--shadow:0 1px 0 rgba(60,40,20,.04),0 8px 22px -16px rgba(60,40,20,.35);--grain:.5;
+  --jp:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif;
+  --mincho:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Noto Serif CJK JP","Source Han Serif JP","MS PMincho",serif;
   color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#151413;--surface:#1f1e1c;--surface2:#2a2826;--text:#ece8e1;--muted:#a39d93;--line:#3a3734;
-  --accent:#e0675a;--accent-ink:#1a0f0d;--ok:#5cbf85;--bad:#e0675a;--mid:#e0b04a;
-  --kana:#a68cf0;--vocab:#6fb0e6;--kanji:#e0675a;--grammar:#5cbf85;color-scheme:dark;}}
-:root[data-theme="dark"]{--bg:#151413;--surface:#1f1e1c;--surface2:#2a2826;--text:#ece8e1;--muted:#a39d93;--line:#3a3734;
-  --accent:#e0675a;--accent-ink:#1a0f0d;--ok:#5cbf85;--bad:#e0675a;--mid:#e0b04a;--kana:#a68cf0;--vocab:#6fb0e6;--kanji:#e0675a;--grammar:#5cbf85;color-scheme:dark;}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){
+  --bg:#15120f;--surface:#1f1b17;--surface2:#2a251f;--text:#ede3d1;--muted:#a69a86;--line:#3b342b;
+  --accent:#e0705a;--accent-ink:#1c0f0b;--ok:#86b86f;--bad:#e0705a;--mid:#d9aa4e;
+  --kana:#b39ae8;--vocab:#7fb0e0;--kanji:#e0705a;--grammar:#86b86f;--shadow:0 10px 26px -16px rgba(0,0,0,.8);--grain:.22;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#15120f;--surface:#1f1b17;--surface2:#2a251f;--text:#ede3d1;--muted:#a69a86;--line:#3b342b;
+  --accent:#e0705a;--accent-ink:#1c0f0b;--ok:#86b86f;--bad:#e0705a;--mid:#d9aa4e;
+  --kana:#b39ae8;--vocab:#7fb0e0;--kanji:#e0705a;--grammar:#86b86f;--shadow:0 10px 26px -16px rgba(0,0,0,.8);--grain:.22;color-scheme:dark;}
+:root[data-theme="sakura"]{
+  --bg:#f9eeee;--surface:#fffafa;--surface2:#f5e2e5;--text:#3a282d;--muted:#8a6c73;--line:#ebd0d5;
+  --accent:#b23d5d;--accent-ink:#fff;--ok:#4c8559;--bad:#b8352b;--mid:#b6862a;
+  --kana:#7a4fa0;--vocab:#3d6898;--kanji:#b23d5d;--grammar:#4c8559;--shadow:0 8px 22px -16px rgba(120,40,60,.35);}
+:root[data-theme="ai"]{
+  --bg:#ebeef3;--surface:#fafbfd;--surface2:#dfe5ee;--text:#1b2333;--muted:#5a667c;--line:#c9d2df;
+  --accent:#264478;--accent-ink:#fff;--ok:#2f7a4c;--bad:#b23a2a;--mid:#ad7f22;
+  --kana:#6a4fb3;--vocab:#264478;--kanji:#b23a2a;--grammar:#2f7a4c;--shadow:0 8px 22px -16px rgba(20,40,80,.4);}
+:root[data-theme="matcha"]{
+  --bg:#ecefdf;--surface:#fafbf2;--surface2:#e0e5cb;--text:#252a1c;--muted:#666e55;--line:#cdd4b4;
+  --accent:#55732a;--accent-ink:#fff;--ok:#3f7a3a;--bad:#ac412c;--mid:#a87b1f;
+  --kana:#6b4c9a;--vocab:#2f5f86;--kanji:#ac412c;--grammar:#55732a;--shadow:0 8px 22px -16px rgba(50,70,20,.4);}
+:root[data-theme="momiji"]{
+  --bg:#f5eadc;--surface:#fdf7ef;--surface2:#efdec8;--text:#33231a;--muted:#7b6351;--line:#e1cab0;
+  --accent:#b8481b;--accent-ink:#fff;--ok:#5a7631;--bad:#a42e27;--mid:#b07e22;
+  --kana:#76498f;--vocab:#2f5c83;--kanji:#b8481b;--grammar:#5a7631;--shadow:0 8px 22px -16px rgba(110,50,10,.4);}
+:root[data-theme="yozakura"]{
+  --bg:#13111b;--surface:#1c1927;--surface2:#272335;--text:#eee7f1;--muted:#a69db4;--line:#3a3449;
+  --accent:#f0a3bb;--accent-ink:#2a1320;--ok:#80c59b;--bad:#f07d7d;--mid:#e6c26a;
+  --kana:#c4a8f2;--vocab:#90b9ec;--kanji:#f0a3bb;--grammar:#80c59b;--shadow:0 10px 26px -16px rgba(0,0,0,.85);--grain:.2;color-scheme:dark;}
+:root[data-theme="kon"]{
+  --bg:#0e1524;--surface:#162034;--surface2:#1f2a43;--text:#ebe5d6;--muted:#9aa4ba;--line:#2e3a57;
+  --accent:#d6ae58;--accent-ink:#1a1407;--ok:#80c59b;--bad:#ea7b6c;--mid:#e3b552;
+  --kana:#b9a3f0;--vocab:#8fb6ea;--kanji:#ea7b6c;--grammar:#80c59b;--shadow:0 10px 26px -16px rgba(0,0,0,.85);--grain:.2;color-scheme:dark;}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,var(--jp);-webkit-text-size-adjust:100%}
@@ -410,3 +439,76 @@ table.exam td{vertical-align:top}
 .wempty{padding:14px}
 .bkcard .wtools{margin:10px 0 0;padding:0}.bkpage img{box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .srcs{grid-template-columns:minmax(0,1fr)}.src{min-width:0}.wsrc{min-width:0}.wsrc .wfind{margin-bottom:12px}
+/* ==== v2.4 traditional skin: washi grain, hanko seal, mincho type, seigaiha waves ==== */
+:root{--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,var(--mincho)}
+html{scrollbar-color:var(--line) transparent}
+input[type=range],input[type=checkbox],input[type=radio],progress{accent-color:var(--accent)}
+::selection{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+body{position:relative;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:var(--grain);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .22 .22 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .3' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .28 0 0 .4 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E")}
+/* seigaiha (青海波) wave pattern, pure CSS so it follows every theme */
+.hero,.card.empty,.done-card{position:relative;overflow:hidden}
+.hero>*,.card.empty>*,.done-card>*{position:relative;z-index:1}
+.hero::after,.card.empty::after,.done-card::after{content:"";position:absolute;top:0;right:0;bottom:0;width:min(52%,340px);pointer-events:none;z-index:0;
+  --wa:var(--surface);--wb:color-mix(in srgb,var(--accent) 30%,var(--surface));
+  background-color:var(--wa);
+  background-image:
+    radial-gradient(circle at 100% 150%,var(--wa) 24%,var(--wb) 24% 28%,var(--wa) 28% 36%,var(--wb) 36% 40%,transparent 40%),
+    radial-gradient(circle at 0 150%,var(--wa) 24%,var(--wb) 24% 28%,var(--wa) 28% 36%,var(--wb) 36% 40%,transparent 40%),
+    radial-gradient(circle at 50% 100%,var(--wb) 10%,var(--wa) 10% 23%,var(--wb) 23% 30%,var(--wa) 30% 43%,var(--wb) 43% 50%,var(--wa) 50% 63%,var(--wb) 63% 71%,transparent 71%),
+    radial-gradient(circle at 100% 50%,var(--wb) 5%,var(--wa) 5% 15%,var(--wb) 15% 20%,var(--wa) 20% 29%,var(--wb) 29% 34%,var(--wa) 34% 44%,var(--wb) 44% 49%,transparent 49%),
+    radial-gradient(circle at 0 50%,var(--wb) 5%,var(--wa) 5% 15%,var(--wb) 15% 20%,var(--wa) 20% 29%,var(--wb) 29% 34%,var(--wa) 34% 44%,var(--wb) 44% 49%,transparent 49%);
+  background-size:44px 22px;
+  -webkit-mask-image:linear-gradient(to left,rgba(0,0,0,.55),transparent);mask-image:linear-gradient(to left,rgba(0,0,0,.55),transparent)}
+/* header: a lacquered bar with the 道場 seal */
+/* no backdrop-filter on .top on phones: it would trap the fixed bottom tab bar inside the header */
+@media (min-width:641px){.top{background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2)}}
+.top{border-bottom:0;box-shadow:0 1px 0 var(--line),0 3px 0 -2px var(--surface),0 4px 0 -2px var(--line)}
+.brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-size:18px;letter-spacing:.02em}
+.brand .jp{display:inline-grid;place-items:center;writing-mode:vertical-rl;font-family:var(--mincho);font-size:12.5px;font-weight:700;line-height:1;letter-spacing:1px;
+  padding:5px 3px;border-radius:3px;background:var(--accent);color:var(--accent-ink);transform:rotate(-4deg);
+  box-shadow:inset 0 0 0 1.5px var(--accent),inset 0 0 0 2.5px color-mix(in srgb,var(--accent-ink) 70%,transparent),0 1px 3px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media (min-width:641px){
+  nav a{border-radius:0;padding:8px 10px;transition:color .15s,box-shadow .15s}
+  nav a:hover{color:var(--text)}
+  nav a.on{background:transparent;color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+}
+nav a i{font-family:var(--mincho);font-weight:700}
+@media (max-width:640px){
+  nav{background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  nav a.on i{display:grid;place-items:center;width:30px;height:28px;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-size:17px}
+}
+/* type: mincho headings and display Japanese (switchable to gothic in Settings) */
+.hero h1,h2{font-family:var(--serif);font-weight:600;letter-spacing:.01em}
+.card>h2::before,.card>details>summary h2::before,.card>.spread>h2::before{content:"";display:inline-block;width:7px;height:7px;margin:0 10px 0 2px;background:var(--accent);transform:rotate(45deg) translateY(-2px)}
+:root:not([data-jpfont="gothic"]) :is(.huge,.huge2,.xxl,.xl,.sentence,.cloze,.passage,.rdtext,.kcell,.mtile i,.sh-w,.wword,.lmpic,.big-ex){font-family:var(--mincho)}
+.kicker{font-family:var(--serif);letter-spacing:.12em}
+.kicker::before{content:"";display:inline-block;width:20px;height:2px;background:currentColor;vertical-align:middle;margin:-2px 8px 0 0}
+/* surfaces */
+.card,.hero{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 80%,transparent)}
+.hero{border-top:3px solid var(--accent)}
+.stats3 div,.stats4 div{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.stats3 b,.stats4 b,.lvname{font-family:var(--serif)}
+.kcell,.mtile,.tbtn,.opt,.g,.src{transition:border-color .15s,transform .1s,box-shadow .15s}
+.kcell:hover,.mtile:hover,.tbtn:hover{box-shadow:0 6px 16px -10px color-mix(in srgb,var(--accent) 60%,transparent)}
+.mtile{border:1px solid var(--line);background:linear-gradient(180deg,var(--surface),var(--surface2))}
+.mtile i{font-weight:700}
+/* buttons: lacquer and brushed edges */
+.btn{border-radius:7px;letter-spacing:.02em;transition:filter .15s,transform .1s,box-shadow .15s}
+.btn:not(.ghost):not(.danger){background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent) 55%,color-mix(in srgb,var(--accent) 90%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 10px -4px color-mix(in srgb,var(--accent) 70%,transparent)}
+.btn:hover{filter:brightness(1.05)}.btn:active{transform:translateY(1px)}
+.btn.ghost{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.pill{border:1px solid transparent}.pill.on{box-shadow:0 2px 8px -3px color-mix(in srgb,var(--accent) 70%,transparent)}
+.prog{height:5px}.prog div{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,var(--mid)),var(--accent))}
+.search:focus,textarea:focus,select:focus,input[type=date]:focus,input[type=number]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.note{border-left-width:3px;background:color-mix(in srgb,var(--mid) 7%,var(--surface2))}
+.session .back{border-top-style:solid;border-image:linear-gradient(90deg,transparent,var(--line),transparent) 1}
+/* theme picker */
+.thms{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:2px 0 4px}
+.thm{font:inherit;text-align:left;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;padding:10px;border-radius:10px;border:2px solid var(--line);color:var(--t);background:var(--b)}
+.thm .sw{grid-row:span 2;width:30px;height:30px;display:grid;place-items:center;border-radius:4px;background:var(--a);color:var(--ai);font-family:var(--mincho);font-weight:700;font-size:13px;transform:rotate(-4deg);box-shadow:inset 0 0 0 1.5px var(--a),inset 0 0 0 2.5px color-mix(in srgb,var(--ai) 65%,transparent)}
+.thm b{font-family:var(--serif);font-size:15px;line-height:1.1}.thm span:last-child{font-size:11px;opacity:.7;line-height:1.2}
+.thm.on{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (prefers-reduced-motion:reduce){.btn,.kcell,.mtile,.tbtn{transition:none}}
