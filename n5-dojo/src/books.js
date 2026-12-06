@@ -56,12 +56,14 @@ VIEWS.book = async id => {
   const timed = b.times && b.times.length === b.pages;
   app().innerHTML = `<section class="card bkcard"><div class="spread small muted"><a href="#reader">← Reader</a><span id="bkp"></span></div>
     <h2 class="jp">${esc(b.title)}</h2>
-    ${audio ? `<audio id="bka" controls preload="auto"></audio>
-      <div class="wctl small">${BK.syncing ? `<button class="btn wtap-go" data-bk="mark">● Page turns</button><button class="btn ghost sm" data-bk="cancel">Cancel</button><span class="muted">Play, then tap the moment each new page starts.</span>`
-        : `<button class="btn ghost sm" data-bk="sync">${timed ? "Re-time pages" : "⏱ Time the pages"}</button>${timed ? `<button class="pill sm tg ${BK.pauseEach ? "on" : ""}" data-bk="pause" aria-pressed="${BK.pauseEach}">Pause after each page</button>` : ""}
-        <span class="sp"></span>${[0.75, 1].map(r => `<button class="pill sm" data-bkr="${r}">${r}×</button>`).join("")}`}</div>` : `<p class="small muted">No narration. ${canSpeak() && b.text.length ? "▶ reads the page text with the Japanese voice." : ""}</p>`}
     <div class="bkpage"><button class="bknav" data-bk="prev" aria-label="Previous page">‹</button><img id="bkimg" alt="Page"><button class="bknav" data-bk="next" aria-label="Next page">›</button></div>
-    <div class="bar center"><button class="btn" data-bk="play">▶ This page</button></div>
+    ${audio ? `<audio id="bka" preload="auto"></audio>
+      <div class="wbar"><div class="wseek"><span id="bk0">0:00</span><input type="range" id="bkseek" min="0" max="1000" value="0" aria-label="Position"><span id="bk1">0:00</span></div>
+        <div class="wtrans"><button class="wic" data-bk="play" aria-label="Play this page from its start" title="This page again">↺</button><button class="wic" data-bk="prev" aria-label="Previous page">⏮</button>
+          <button class="wplay" id="bkpp" data-bk="pp" aria-label="Play">▶</button><button class="wic" data-bk="next" aria-label="Next page">⏭</button><button class="wic wspd" data-bk="rate" title="Speed">${S.settings.bkRate || 1}×</button></div></div>
+      ${BK.syncing ? `<div class="wtap"><div class="small"><b>Time the pages:</b> play, then tap <b>Page turns</b> the moment each new page starts.</div><div class="wctl"><button class="btn wtap-go" data-bk="mark">● Page turns</button><button class="btn ghost sm" data-bk="cancel">Cancel</button></div></div>`
+        : `<div class="wtools"><button class="wtool" data-bk="sync"><i>⏱</i>${timed ? "Re-time pages" : "Time the pages"}</button>${timed ? `<button class="wtool tg ${BK.pauseEach ? "on" : ""}" data-bk="pause" aria-pressed="${BK.pauseEach}"><i>⏸</i>Pause each page</button>` : ""}</div>`}`
+      : `<p class="small muted">No narration for this book.</p>${canSpeak() && b.text.length ? `<div class="bar center"><button class="btn" data-bk="play">▶ Read this page aloud</button></div>` : ""}`}
     <div id="bktext" class="rdtext jp"></div></section>
     <div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const a = $("#bka"), img = $("#bkimg");
@@ -87,11 +89,12 @@ VIEWS.book = async id => {
     for (const s of rdSplit(b.text[BK.page] || "").flat()) { if (!(await speakAsync(s))) break; }
   };
   $(".bkcard").addEventListener("click", e => {
-    const t = e.target.closest("[data-bk],[data-bkr]"); const tk = e.target.closest("[data-w]");
+    const t = e.target.closest("[data-bk]"); const tk = e.target.closest("[data-w]");
     if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(words[li][j]); return; }
     if (!t) return;
-    if (t.dataset.bkr) { S.settings.bkRate = a.playbackRate = +t.dataset.bkr; save(); return; }
     const k = t.dataset.bk;
+    if (k === "pp") { if (a.paused) { BK.stopAt = null; a.play().catch(() => {}); } else a.pause(); return; }
+    if (k === "rate") { const P = [0.75, 0.9, 1], r = P.find(x => x > (S.settings.bkRate || 1) + 0.001) || P[0]; S.settings.bkRate = a.playbackRate = r; save(); t.textContent = r + "×"; t.classList.toggle("on", r !== 1); return; }
     if (k === "prev" || k === "next") { const p = BK.page + (k === "next" ? 1 : -1); show(p); if (a && timed && !a.paused) { a.currentTime = b.times[BK.page]; BK.stopAt = BK.pauseEach ? endOf(BK.page) : null; } }
     else if (k === "play") playPage();
     else if (k === "pause") { BK.pauseEach = S.settings.bkPause = !BK.pauseEach; save(); render(); }
@@ -106,6 +109,13 @@ VIEWS.book = async id => {
   if (img) {
     let x0 = null; img.addEventListener("pointerdown", e => (x0 = e.clientX));
     img.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) $(`[data-bk=${dx < 0 ? "next" : "prev"}]`).click(); });
+  }
+  if (a) {
+    const pp = $("#bkpp"), sk = $("#bkseek"), mmss = x => (isFinite(x) ? `${Math.floor(x / 60)}:${z2(Math.floor(x % 60))}` : "0:00"); let drag = false;
+    const ui = () => { if (pp) { pp.textContent = a.paused ? "▶" : "❚❚"; pp.setAttribute("aria-label", a.paused ? "Play" : "Pause"); } if (sk && !drag && sk.isConnected) { sk.value = a.duration ? Math.round((1000 * a.currentTime) / a.duration) : 0; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#bk0").textContent = mmss(a.currentTime); $("#bk1").textContent = mmss(a.duration); } };
+    ["play", "pause", "ended", "timeupdate", "loadedmetadata"].forEach(ev => a.addEventListener(ev, ui));
+    if (sk) { sk.addEventListener("input", () => { drag = true; sk.style.setProperty("--p", sk.value / 10 + "%"); }); sk.addEventListener("change", () => { drag = false; if (a.duration) { BK.stopAt = null; a.currentTime = (sk.value / 1000) * a.duration; } }); }
+    const rb = $("[data-bk=rate]"); if (rb) rb.classList.toggle("on", (S.settings.bkRate || 1) !== 1);
   }
   if (a) a.addEventListener("timeupdate", () => {
     if (BK.syncing) return;

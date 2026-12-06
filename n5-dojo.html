@@ -367,6 +367,63 @@ table.exam td{vertical-align:top}
 .opt.on{outline:2px solid var(--vocab)}
 .bkpage{display:flex;align-items:center;gap:4px;margin:8px 0}.bkpage img{flex:1;min-width:0;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--surface2);touch-action:pan-y}
 .bknav{border:none;background:none;font-size:32px;color:var(--muted);padding:0 4px;cursor:pointer}#bka{width:100%;margin:6px 0}
+/* ---- Watch / Music player (v2.3.1) ---- */
+.wcard{padding:14px}
+.wmode{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:12px;border-radius:14px;background:var(--surface2)}
+.wmode button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:600;min-height:36px;border-radius:10px;cursor:pointer}
+.wmode button.on{background:var(--accent);color:var(--accent-ink,#fff);box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 30%,transparent)}
+.wsrc{margin-bottom:10px;border:1px solid var(--line);border-radius:14px;padding:0 12px}
+.wsrc>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer}.wsrc>summary::-webkit-details-marker{display:none}
+.wnow{display:flex;flex-direction:column;min-width:0;flex:1}.wnow b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsrc-btn{flex:none;font-size:13px;font-weight:600;color:var(--accent);padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.wsrc[open] .wsrc-btn{opacity:.6}
+.wfiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+.wfile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:12px 6px;border-radius:12px;border:1.5px dashed var(--line);cursor:pointer;min-width:0}
+.wfile i{font-style:normal;font-size:20px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--surface2);margin-bottom:4px;font-weight:700}
+.wfile b{font-size:13px;line-height:1.2}.wfile span{font-size:11.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wfile.on{border-style:solid;border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 7%,transparent)}.wfile.on i{background:var(--ok);color:#fff}
+.wfile:active{transform:scale(.98)}
+.wsrc .wpaste{margin:0 0 12px}
+.wvid{border-radius:14px;max-height:40vh}.wvid.audio{display:none}
+.wart{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,var(--surface2)),var(--surface2));margin-bottom:2px}
+.wdisc{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,var(--surface) 0 18%,var(--accent) 19% 100%);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent)}
+.wdisc span{font-size:15px;color:var(--accent);font-weight:700}.wdisc.spin{animation:wspin 6s linear infinite}
+@keyframes wspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.wdisc.spin{animation:none}}
+.wart-t{display:flex;flex-direction:column;min-width:0}.wart-t b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wbar{margin:10px 0 4px}
+.wseek{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wseek input{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:linear-gradient(var(--accent),var(--accent)) 0/var(--p,0%) 100% no-repeat,var(--surface2);outline:none}
+.wseek input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.wseek input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+.wtrans{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}
+.wic{width:44px;height:44px;border-radius:50%;border:0;background:var(--surface2);color:var(--text);font-size:18px;cursor:pointer;display:grid;place-items:center}
+.wic:active,.wplay:active{transform:scale(.94)}
+.wplay{width:62px;height:62px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink,#fff);font-size:22px;cursor:pointer;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent);letter-spacing:-2px}
+.wspd{font-size:13px;font-weight:700;width:auto;min-width:44px;padding:0 10px;border-radius:22px}.wspd.on{background:color-mix(in srgb,var(--accent) 16%,var(--surface2));color:var(--accent)}
+.wtools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -14px 0;padding:0 14px 2px}.wtools::-webkit-scrollbar{display:none}
+.wtool{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:68px;padding:8px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.wtool i{font-style:normal;font-size:18px;line-height:1}
+.wtool.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent)}
+.wmore{margin-top:10px}.wmore>summary{list-style:none;display:flex!important;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);padding:6px 2px;background:none!important}
+.wmore>summary::-webkit-details-marker{display:none}.wmore>summary span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--surface2);color:var(--text);font-size:12px}
+.wmore>summary::after{content:"▾";margin-left:auto;transition:transform .15s}.wmore[open]>summary::after{transform:rotate(180deg)}
+.wmore[open]>summary{color:var(--text)!important}
+.wpanel{display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--surface2);margin-top:4px}
+.wrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.wrow .pill{border:0;font:inherit;font-size:13px;cursor:pointer;min-height:32px;background:var(--surface)}
+.wrow .pill.on{background:var(--accent);color:var(--accent-ink,#fff)}
+.wlab{width:58px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.wpanel .wsync{margin:0}
+.wtap{border-radius:14px}
+#wkw .kwp,#wkw>div{margin-top:10px}
+.wlines{margin-top:8px;padding:2px;border-radius:14px;mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 22px),transparent);-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 22px),transparent)}
+.wl{margin:2px 0;padding:12px 40px 12px 14px;border:0!important;border-left:3px solid transparent!important;border-radius:12px;transition:opacity .2s,background .2s}
+.wlines:has(.wl.on) .wl:not(.on){opacity:.6}.wl:hover{opacity:1!important}
+.wl.on{opacity:1;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-left-color:var(--accent)!important;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.wl .en{border-top:0;padding-top:2px;margin-top:4px;font-size:14px}
+.is-music .wl{text-align:left}.is-music .wl.on .toks{font-size:1.08em}
+.wempty{padding:14px}
+.bkcard .wtools{margin:10px 0 0;padding:0}.bkpage img{box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.srcs{grid-template-columns:minmax(0,1fr)}.src{min-width:0}.wsrc{min-width:0}.wsrc .wfind{margin-bottom:12px}
 
 </style>
 </head>
@@ -4462,7 +4519,7 @@ function wOpts() {
   $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); b.setAttribute("aria-pressed", String(k === "en" ? o.en !== "hide" : !!o[k])); });
   $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
   $$("[data-wr]").forEach(b => b.classList.toggle("on", +b.dataset.wr === o.rate));
-  $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×";
+  $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×"; const spd = $("#wspd"); if (spd) { spd.textContent = o.rate + "×"; spd.classList.toggle("on", o.rate !== 1); }
   $("#woff").textContent = (W.off > 0 ? "+" : "") + W.off.toFixed(2) + "s";
   const v = $("#wvid"); if (v) v.playbackRate = o.rate;
 }
@@ -4517,29 +4574,38 @@ ACTS.wclose = () => $("#wsheet").classList.remove("open");
 VIEWS.watch = () => {
   const o = WO(), mu = wMusic(), subs = mu ? ".lrc,.txt,.srt,.vtt,.ass,.ssa" : ".srt,.vtt,.ass,.ssa,.lrc", ck = b => (b ? "✓ " : "");
   const syncing = W.jp.length > 0 && !wTimed();
-  app().innerHTML = `<section class="card wcard">
-    <div class="wmode" role="tablist"><button class="pill sm tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video + subtitles</button><button class="pill sm tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music + lyrics</button></div>
-    <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${ck(W.url)}${mu ? "Song" : "Video"}<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${ck(W.jp.length)}Japanese ${mu ? "lyrics" : "subs"}<input type="file" id="wfj" accept="${subs}" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${ck(W.en.length)}English ${mu ? "translation" : "subs"}<input type="file" id="wfe" accept="${subs}" hidden></label>
-    <span class="small muted" id="wstat"></span></div>
-    ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
-    ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
-      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
-    <video id="wvid" class="wvid ${mu ? "audio" : ""}" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+  const title = (W.name || W.sub || "").replace(/\.[^.]+$/, "") || (mu ? "No song yet" : "No video yet"), ready = !!(W.url && W.jp.length);
+  const tile = (on, icon, name, sub, input) => `<label class="wfile ${on ? "on" : ""}"><i>${on ? "✓" : icon}</i><b>${name}</b><span>${sub}</span>${input}</label>`;
+  app().innerHTML = `<section class="card wcard ${mu ? "is-music" : "is-video"}">
+    <div class="wmode" role="tablist"><button class="tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video</button><button class="tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music</button></div>
+    <details class="wsrc" ${ready ? "" : "open"}><summary><span class="wnow"><b class="jp">${mu && W.url ? "Files" : esc(title)}</b><span class="small muted" id="wstat"></span></span><span class="wsrc-btn">${ready ? "Change files" : "Files"}</span></summary>
+      <div class="wfiles">${tile(W.url, mu ? "♪" : "▶", mu ? "Song" : "Video", W.url ? esc(W.name || "loaded") : mu ? "mp3, m4a, flac…" : "mp4, mkv, webm", `<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden>`)}
+        ${tile(W.jp.length, "あ", `Japanese ${mu ? "lyrics" : "subtitles"}`, W.jp.length ? `${W.jp.length} lines` : mu ? ".lrc or plain text" : ".srt, .ass, .vtt", `<input type="file" id="wfj" accept="${subs}" hidden>`)}
+        ${tile(W.en.length, "A", "English", W.en.length ? "added" : "optional", `<input type="file" id="wfe" accept="${subs}" hidden>`)}</div>
+      ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
+      ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
+        <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
+    </details>
+    ${mu && W.url ? `<div class="wart"><div class="wdisc" aria-hidden="true"><span>♪</span></div><div class="wart-t"><b class="jp">${esc(title)}</b><span class="small muted">${W.jp.length ? `${W.jp.length} lines${W.en.length ? " · English" : ""}` : "add the lyrics to read along"}</span></div></div>` : ""}
+    <video id="wvid" class="wvid ${mu ? "audio" : ""}" ${mu ? "" : "controls"} playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+    ${W.url ? `<div class="wbar">${mu ? `<div class="wseek"><span id="wt0">0:00</span><input type="range" id="wseek" min="0" max="1000" value="0" aria-label="Position"><span id="wt1">0:00</span></div>` : ""}
+      <div class="wtrans"><button class="wic" data-wc="replay" aria-label="Replay line" title="Replay this line">↺</button><button class="wic" data-wc="prev" aria-label="Previous line" title="Previous line">⏮</button>
+        <button class="wplay" id="wpp" aria-label="Play">▶</button><button class="wic" data-wc="next" aria-label="Next line" title="Next line">⏭</button><button class="wic wspd" id="wspd" title="Speed (tap to change)">1×</button></div></div>` : ""}
     ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
-    <div class="wctl"><button class="btn ghost sm" data-wc="prev" aria-label="Previous line">‹ Prev</button><button class="btn sm" data-wc="replay" aria-label="Replay line">↻ Replay</button><button class="btn ghost sm" data-wc="next" aria-label="Next line">Next ›</button>
-      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button><button class="btn ghost sm tg" data-wo="loop" title="Repeat the current line until you turn this off">🔁 Loop line</button><button class="btn ghost sm" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both">🎙 Shadow</button><button class="btn ghost sm" data-wc="dict" title="Hear the line and type what you hear">✎ Dictation</button></div>
+    <div class="wtools" role="toolbar" aria-label="Practice"><button class="wtool tg" data-wo="loop" title="Repeat the current line until you turn this off"><i>🔁</i>Loop</button><button class="wtool tg" data-wo="auto" title="Pause after every line"><i>⏸</i>Auto-pause</button>
+      <button class="wtool tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check"><i>👂</i>Hear first</button><button class="wtool" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both"><i>🎙</i>Shadow</button>
+      <button class="wtool" data-wc="dict" title="Hear the line and type what you hear"><i>✎</i>Dictation</button><button class="wtool tg" data-wo="one" title="Show only lines with exactly one new word"><i>①</i>1-new</button></div>
     <div id="wdict" class="wdict" hidden></div>
-    <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="one" title="Show only lines with exactly one new word">1-new lines</button><button class="pill sm tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check">Hear first</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio on the card">Save audio</button>
-      <details class="wmore"><summary class="pill sm">Sync</summary>
-      <span class="wsync">${mu ? "Lyrics" : "Subtitle"} timing <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
-      ${wTimed() ? `<span class="wsync"><button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}</span>` : ""}</details></div>
-    <div class="wctl small wspeed"><span class="muted">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}
-      <input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
+    <details class="wmore"><summary><span>Aa</span> Display, speed and timing</summary><div class="wpanel">
+      <div class="wrow"><span class="wlab">Show</span><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio with the card">Save audio</button></div>
+      <div class="wrow wspeed"><span class="wlab">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}<input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
+      <div class="wrow"><span class="wlab">Timing</span><span class="wsync">${mu ? "Lyrics" : "Subtitles"} <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
+      ${wTimed() ? `<button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}` : ""}</div></div></details>
     <div id="wkw"></div><div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
   const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
-  const fit = () => { box.style.height = Math.max(240, innerHeight - box.getBoundingClientRect().top - window.scrollY - 10) + "px"; };
+  const fit = () => { const nav = $("nav"), nb = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0; box.style.height = Math.max(260, innerHeight - box.getBoundingClientRect().top - window.scrollY - nb - 14) + "px"; };
   const useText = (txt, key, name) => {
     let cues = SUBS.parse(txt); // timed: .srt/.vtt/.ass/.lrc
     if (!cues.length && (mu || /\.(txt|lrc)$/i.test(name))) cues = SUBS.plain(txt); // plain lyrics: timed later by tapping along
@@ -4594,6 +4660,17 @@ VIEWS.watch = () => {
   $$(".wcard [data-wr]").forEach(b => b.addEventListener("click", () => setRate(+b.dataset.wr)));
   $("#wrate").addEventListener("input", e => setRate(+e.target.value));
   v.addEventListener("loadedmetadata", () => { v.playbackRate = o.rate; }); // a new source resets the rate
+  // transport: big play/pause, seek bar (music), speed chip that steps through the presets
+  const pp = $("#wpp"), sk = $("#wseek"), mmss = x => (isFinite(x) ? `${Math.floor(x / 60)}:${z2(Math.floor(x % 60))}` : "0:00");
+  const ppIcon = () => { if (pp) { pp.textContent = v.paused ? "▶" : "❚❚"; pp.setAttribute("aria-label", v.paused ? "Play" : "Pause"); pp.classList.toggle("on", !v.paused); } const d = $(".wdisc"); if (d) d.classList.toggle("spin", !v.paused); };
+  if (pp) pp.addEventListener("click", () => { if (v.paused) { W.held = -1; v.play().catch(() => {}); } else v.pause(); });
+  ["play", "pause", "ended"].forEach(ev => v.addEventListener(ev, ppIcon));
+  let dragging = false;
+  const seekUI = () => { if (!sk || dragging || !sk.isConnected) return; sk.value = v.duration ? Math.round((1000 * v.currentTime) / v.duration) : 0; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#wt0").textContent = mmss(v.currentTime); $("#wt1").textContent = mmss(v.duration); };
+  if (sk) { sk.addEventListener("input", () => { dragging = true; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#wt0").textContent = mmss((sk.value / 1000) * v.duration); });
+    sk.addEventListener("change", () => { dragging = false; if (v.duration) v.currentTime = (sk.value / 1000) * v.duration; }); v.addEventListener("timeupdate", seekUI); v.addEventListener("loadedmetadata", seekUI); }
+  const sp = $("#wspd"); if (sp) sp.addEventListener("click", () => { const P = [0.5, 0.75, 1, 1.25, 1.5]; setRate(P.find(r => r > o.rate + 0.001) || P[0]); });
+  ppIcon();
   $$(".wcard [data-wo]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
     if (k === "loop") W.loopI = o.loop ? (W.cur >= 0 ? W.cur : lastStarted(v.currentTime)) : -1;
@@ -5521,12 +5598,14 @@ VIEWS.book = async id => {
   const timed = b.times && b.times.length === b.pages;
   app().innerHTML = `<section class="card bkcard"><div class="spread small muted"><a href="#reader">← Reader</a><span id="bkp"></span></div>
     <h2 class="jp">${esc(b.title)}</h2>
-    ${audio ? `<audio id="bka" controls preload="auto"></audio>
-      <div class="wctl small">${BK.syncing ? `<button class="btn wtap-go" data-bk="mark">● Page turns</button><button class="btn ghost sm" data-bk="cancel">Cancel</button><span class="muted">Play, then tap the moment each new page starts.</span>`
-        : `<button class="btn ghost sm" data-bk="sync">${timed ? "Re-time pages" : "⏱ Time the pages"}</button>${timed ? `<button class="pill sm tg ${BK.pauseEach ? "on" : ""}" data-bk="pause" aria-pressed="${BK.pauseEach}">Pause after each page</button>` : ""}
-        <span class="sp"></span>${[0.75, 1].map(r => `<button class="pill sm" data-bkr="${r}">${r}×</button>`).join("")}`}</div>` : `<p class="small muted">No narration. ${canSpeak() && b.text.length ? "▶ reads the page text with the Japanese voice." : ""}</p>`}
     <div class="bkpage"><button class="bknav" data-bk="prev" aria-label="Previous page">‹</button><img id="bkimg" alt="Page"><button class="bknav" data-bk="next" aria-label="Next page">›</button></div>
-    <div class="bar center"><button class="btn" data-bk="play">▶ This page</button></div>
+    ${audio ? `<audio id="bka" preload="auto"></audio>
+      <div class="wbar"><div class="wseek"><span id="bk0">0:00</span><input type="range" id="bkseek" min="0" max="1000" value="0" aria-label="Position"><span id="bk1">0:00</span></div>
+        <div class="wtrans"><button class="wic" data-bk="play" aria-label="Play this page from its start" title="This page again">↺</button><button class="wic" data-bk="prev" aria-label="Previous page">⏮</button>
+          <button class="wplay" id="bkpp" data-bk="pp" aria-label="Play">▶</button><button class="wic" data-bk="next" aria-label="Next page">⏭</button><button class="wic wspd" data-bk="rate" title="Speed">${S.settings.bkRate || 1}×</button></div></div>
+      ${BK.syncing ? `<div class="wtap"><div class="small"><b>Time the pages:</b> play, then tap <b>Page turns</b> the moment each new page starts.</div><div class="wctl"><button class="btn wtap-go" data-bk="mark">● Page turns</button><button class="btn ghost sm" data-bk="cancel">Cancel</button></div></div>`
+        : `<div class="wtools"><button class="wtool" data-bk="sync"><i>⏱</i>${timed ? "Re-time pages" : "Time the pages"}</button>${timed ? `<button class="wtool tg ${BK.pauseEach ? "on" : ""}" data-bk="pause" aria-pressed="${BK.pauseEach}"><i>⏸</i>Pause each page</button>` : ""}</div>`}`
+      : `<p class="small muted">No narration for this book.</p>${canSpeak() && b.text.length ? `<div class="bar center"><button class="btn" data-bk="play">▶ Read this page aloud</button></div>` : ""}`}
     <div id="bktext" class="rdtext jp"></div></section>
     <div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const a = $("#bka"), img = $("#bkimg");
@@ -5552,11 +5631,12 @@ VIEWS.book = async id => {
     for (const s of rdSplit(b.text[BK.page] || "").flat()) { if (!(await speakAsync(s))) break; }
   };
   $(".bkcard").addEventListener("click", e => {
-    const t = e.target.closest("[data-bk],[data-bkr]"); const tk = e.target.closest("[data-w]");
+    const t = e.target.closest("[data-bk]"); const tk = e.target.closest("[data-w]");
     if (tk && words.length) { const [li, j] = tk.dataset.w.split(".").map(Number); wSheet(words[li][j]); return; }
     if (!t) return;
-    if (t.dataset.bkr) { S.settings.bkRate = a.playbackRate = +t.dataset.bkr; save(); return; }
     const k = t.dataset.bk;
+    if (k === "pp") { if (a.paused) { BK.stopAt = null; a.play().catch(() => {}); } else a.pause(); return; }
+    if (k === "rate") { const P = [0.75, 0.9, 1], r = P.find(x => x > (S.settings.bkRate || 1) + 0.001) || P[0]; S.settings.bkRate = a.playbackRate = r; save(); t.textContent = r + "×"; t.classList.toggle("on", r !== 1); return; }
     if (k === "prev" || k === "next") { const p = BK.page + (k === "next" ? 1 : -1); show(p); if (a && timed && !a.paused) { a.currentTime = b.times[BK.page]; BK.stopAt = BK.pauseEach ? endOf(BK.page) : null; } }
     else if (k === "play") playPage();
     else if (k === "pause") { BK.pauseEach = S.settings.bkPause = !BK.pauseEach; save(); render(); }
@@ -5571,6 +5651,13 @@ VIEWS.book = async id => {
   if (img) {
     let x0 = null; img.addEventListener("pointerdown", e => (x0 = e.clientX));
     img.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) $(`[data-bk=${dx < 0 ? "next" : "prev"}]`).click(); });
+  }
+  if (a) {
+    const pp = $("#bkpp"), sk = $("#bkseek"), mmss = x => (isFinite(x) ? `${Math.floor(x / 60)}:${z2(Math.floor(x % 60))}` : "0:00"); let drag = false;
+    const ui = () => { if (pp) { pp.textContent = a.paused ? "▶" : "❚❚"; pp.setAttribute("aria-label", a.paused ? "Play" : "Pause"); } if (sk && !drag && sk.isConnected) { sk.value = a.duration ? Math.round((1000 * a.currentTime) / a.duration) : 0; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#bk0").textContent = mmss(a.currentTime); $("#bk1").textContent = mmss(a.duration); } };
+    ["play", "pause", "ended", "timeupdate", "loadedmetadata"].forEach(ev => a.addEventListener(ev, ui));
+    if (sk) { sk.addEventListener("input", () => { drag = true; sk.style.setProperty("--p", sk.value / 10 + "%"); }); sk.addEventListener("change", () => { drag = false; if (a.duration) { BK.stopAt = null; a.currentTime = (sk.value / 1000) * a.duration; } }); }
+    const rb = $("[data-bk=rate]"); if (rb) rb.classList.toggle("on", (S.settings.bkRate || 1) !== 1);
   }
   if (a) a.addEventListener("timeupdate", () => {
     if (BK.syncing) return;

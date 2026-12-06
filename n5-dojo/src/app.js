@@ -1854,7 +1854,7 @@ function wOpts() {
   $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); b.setAttribute("aria-pressed", String(k === "en" ? o.en !== "hide" : !!o[k])); });
   $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
   $$("[data-wr]").forEach(b => b.classList.toggle("on", +b.dataset.wr === o.rate));
-  $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×";
+  $("#wrate").value = o.rate; $("#wrv").textContent = String(o.rate) + "×"; const spd = $("#wspd"); if (spd) { spd.textContent = o.rate + "×"; spd.classList.toggle("on", o.rate !== 1); }
   $("#woff").textContent = (W.off > 0 ? "+" : "") + W.off.toFixed(2) + "s";
   const v = $("#wvid"); if (v) v.playbackRate = o.rate;
 }
@@ -1909,29 +1909,38 @@ ACTS.wclose = () => $("#wsheet").classList.remove("open");
 VIEWS.watch = () => {
   const o = WO(), mu = wMusic(), subs = mu ? ".lrc,.txt,.srt,.vtt,.ass,.ssa" : ".srt,.vtt,.ass,.ssa,.lrc", ck = b => (b ? "✓ " : "");
   const syncing = W.jp.length > 0 && !wTimed();
-  app().innerHTML = `<section class="card wcard">
-    <div class="wmode" role="tablist"><button class="pill sm tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video + subtitles</button><button class="pill sm tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music + lyrics</button></div>
-    <div class="wfiles"><label class="chip ${W.url ? "on" : ""}">${ck(W.url)}${mu ? "Song" : "Video"}<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden></label><label class="chip ${W.jp.length ? "on" : ""}">${ck(W.jp.length)}Japanese ${mu ? "lyrics" : "subs"}<input type="file" id="wfj" accept="${subs}" hidden></label><label class="chip ${W.en.length ? "on" : ""}">${ck(W.en.length)}English ${mu ? "translation" : "subs"}<input type="file" id="wfe" accept="${subs}" hidden></label>
-    <span class="small muted" id="wstat"></span></div>
-    ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
-    ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
-      <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
-    <video id="wvid" class="wvid ${mu ? "audio" : ""}" controls playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+  const title = (W.name || W.sub || "").replace(/\.[^.]+$/, "") || (mu ? "No song yet" : "No video yet"), ready = !!(W.url && W.jp.length);
+  const tile = (on, icon, name, sub, input) => `<label class="wfile ${on ? "on" : ""}"><i>${on ? "✓" : icon}</i><b>${name}</b><span>${sub}</span>${input}</label>`;
+  app().innerHTML = `<section class="card wcard ${mu ? "is-music" : "is-video"}">
+    <div class="wmode" role="tablist"><button class="tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video</button><button class="tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music</button></div>
+    <details class="wsrc" ${ready ? "" : "open"}><summary><span class="wnow"><b class="jp">${mu && W.url ? "Files" : esc(title)}</b><span class="small muted" id="wstat"></span></span><span class="wsrc-btn">${ready ? "Change files" : "Files"}</span></summary>
+      <div class="wfiles">${tile(W.url, mu ? "♪" : "▶", mu ? "Song" : "Video", W.url ? esc(W.name || "loaded") : mu ? "mp3, m4a, flac…" : "mp4, mkv, webm", `<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden>`)}
+        ${tile(W.jp.length, "あ", `Japanese ${mu ? "lyrics" : "subtitles"}`, W.jp.length ? `${W.jp.length} lines` : mu ? ".lrc or plain text" : ".srt, .ass, .vtt", `<input type="file" id="wfj" accept="${subs}" hidden>`)}
+        ${tile(W.en.length, "A", "English", W.en.length ? "added" : "optional", `<input type="file" id="wfe" accept="${subs}" hidden>`)}</div>
+      ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
+      ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
+        <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
+    </details>
+    ${mu && W.url ? `<div class="wart"><div class="wdisc" aria-hidden="true"><span>♪</span></div><div class="wart-t"><b class="jp">${esc(title)}</b><span class="small muted">${W.jp.length ? `${W.jp.length} lines${W.en.length ? " · English" : ""}` : "add the lyrics to read along"}</span></div></div>` : ""}
+    <video id="wvid" class="wvid ${mu ? "audio" : ""}" ${mu ? "" : "controls"} playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
+    ${W.url ? `<div class="wbar">${mu ? `<div class="wseek"><span id="wt0">0:00</span><input type="range" id="wseek" min="0" max="1000" value="0" aria-label="Position"><span id="wt1">0:00</span></div>` : ""}
+      <div class="wtrans"><button class="wic" data-wc="replay" aria-label="Replay line" title="Replay this line">↺</button><button class="wic" data-wc="prev" aria-label="Previous line" title="Previous line">⏮</button>
+        <button class="wplay" id="wpp" aria-label="Play">▶</button><button class="wic" data-wc="next" aria-label="Next line" title="Next line">⏭</button><button class="wic wspd" id="wspd" title="Speed (tap to change)">1×</button></div></div>` : ""}
     ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
-    <div class="wctl"><button class="btn ghost sm" data-wc="prev" aria-label="Previous line">‹ Prev</button><button class="btn sm" data-wc="replay" aria-label="Replay line">↻ Replay</button><button class="btn ghost sm" data-wc="next" aria-label="Next line">Next ›</button>
-      <button class="btn ghost sm tg" data-wo="auto" title="Pause after every line">Auto-pause</button><button class="btn ghost sm tg" data-wo="loop" title="Repeat the current line until you turn this off">🔁 Loop line</button><button class="btn ghost sm" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both">🎙 Shadow</button><button class="btn ghost sm" data-wc="dict" title="Hear the line and type what you hear">✎ Dictation</button></div>
+    <div class="wtools" role="toolbar" aria-label="Practice"><button class="wtool tg" data-wo="loop" title="Repeat the current line until you turn this off"><i>🔁</i>Loop</button><button class="wtool tg" data-wo="auto" title="Pause after every line"><i>⏸</i>Auto-pause</button>
+      <button class="wtool tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check"><i>👂</i>Hear first</button><button class="wtool" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both"><i>🎙</i>Shadow</button>
+      <button class="wtool" data-wc="dict" title="Hear the line and type what you hear"><i>✎</i>Dictation</button><button class="wtool tg" data-wo="one" title="Show only lines with exactly one new word"><i>①</i>1-new</button></div>
     <div id="wdict" class="wdict" hidden></div>
-    <div class="wctl small"><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="one" title="Show only lines with exactly one new word">1-new lines</button><button class="pill sm tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check">Hear first</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio on the card">Save audio</button>
-      <details class="wmore"><summary class="pill sm">Sync</summary>
-      <span class="wsync">${mu ? "Lyrics" : "Subtitle"} timing <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
-      ${wTimed() ? `<span class="wsync"><button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}</span>` : ""}</details></div>
-    <div class="wctl small wspeed"><span class="muted">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}
-      <input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
+    <details class="wmore"><summary><span>Aa</span> Display, speed and timing</summary><div class="wpanel">
+      <div class="wrow"><span class="wlab">Show</span><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio with the card">Save audio</button></div>
+      <div class="wrow wspeed"><span class="wlab">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}<input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
+      <div class="wrow"><span class="wlab">Timing</span><span class="wsync">${mu ? "Lyrics" : "Subtitles"} <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
+      ${wTimed() ? `<button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}` : ""}</div></div></details>
     <div id="wkw"></div><div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
   const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
-  const fit = () => { box.style.height = Math.max(240, innerHeight - box.getBoundingClientRect().top - window.scrollY - 10) + "px"; };
+  const fit = () => { const nav = $("nav"), nb = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0; box.style.height = Math.max(260, innerHeight - box.getBoundingClientRect().top - window.scrollY - nb - 14) + "px"; };
   const useText = (txt, key, name) => {
     let cues = SUBS.parse(txt); // timed: .srt/.vtt/.ass/.lrc
     if (!cues.length && (mu || /\.(txt|lrc)$/i.test(name))) cues = SUBS.plain(txt); // plain lyrics: timed later by tapping along
@@ -1986,6 +1995,17 @@ VIEWS.watch = () => {
   $$(".wcard [data-wr]").forEach(b => b.addEventListener("click", () => setRate(+b.dataset.wr)));
   $("#wrate").addEventListener("input", e => setRate(+e.target.value));
   v.addEventListener("loadedmetadata", () => { v.playbackRate = o.rate; }); // a new source resets the rate
+  // transport: big play/pause, seek bar (music), speed chip that steps through the presets
+  const pp = $("#wpp"), sk = $("#wseek"), mmss = x => (isFinite(x) ? `${Math.floor(x / 60)}:${z2(Math.floor(x % 60))}` : "0:00");
+  const ppIcon = () => { if (pp) { pp.textContent = v.paused ? "▶" : "❚❚"; pp.setAttribute("aria-label", v.paused ? "Play" : "Pause"); pp.classList.toggle("on", !v.paused); } const d = $(".wdisc"); if (d) d.classList.toggle("spin", !v.paused); };
+  if (pp) pp.addEventListener("click", () => { if (v.paused) { W.held = -1; v.play().catch(() => {}); } else v.pause(); });
+  ["play", "pause", "ended"].forEach(ev => v.addEventListener(ev, ppIcon));
+  let dragging = false;
+  const seekUI = () => { if (!sk || dragging || !sk.isConnected) return; sk.value = v.duration ? Math.round((1000 * v.currentTime) / v.duration) : 0; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#wt0").textContent = mmss(v.currentTime); $("#wt1").textContent = mmss(v.duration); };
+  if (sk) { sk.addEventListener("input", () => { dragging = true; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#wt0").textContent = mmss((sk.value / 1000) * v.duration); });
+    sk.addEventListener("change", () => { dragging = false; if (v.duration) v.currentTime = (sk.value / 1000) * v.duration; }); v.addEventListener("timeupdate", seekUI); v.addEventListener("loadedmetadata", seekUI); }
+  const sp = $("#wspd"); if (sp) sp.addEventListener("click", () => { const P = [0.5, 0.75, 1, 1.25, 1.5]; setRate(P.find(r => r > o.rate + 0.001) || P[0]); });
+  ppIcon();
   $$(".wcard [data-wo]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
     if (k === "loop") W.loopI = o.loop ? (W.cur >= 0 ? W.cur : lastStarted(v.currentTime)) : -1;
