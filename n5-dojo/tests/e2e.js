@@ -221,6 +221,8 @@ const errs = [];
   await p.setInputFiles("#wfe", { name: "en.txt", mimeType: "text/plain", buffer: Buffer.from("Your name\nLook at the sky\nThe end\n") });
   await p.waitForFunction(() => document.querySelectorAll(".wl .en").length === 3, null, { timeout: 5000 }).catch(() => {}); // the file is read asynchronously
   if ((await p.$$eval(".wl .en", e => e.map(x => x.textContent))).join("|") !== "Your name|Look at the sky|The end") throw new Error("untimed English should pair line by line");
+  if (!(await p.$(".wtap [data-ws=auto]"))) throw new Error("untimed lyrics should offer Auto-time first");
+  await p.click(".wtap details summary"); // timing by hand is folded under Auto-time
   const tap = async () => { await p.click("[data-ws=mark]"); await p.waitForTimeout(350); };
   await tap(); await tap(); await tap(); // play, line 1, line 2
   if ((await p.textContent("#wsn")) !== "2/3") throw new Error("tap counter");
@@ -416,6 +418,46 @@ const errs = [];
   await d.goto(URL + "#today"); if (SHOTS) await d.screenshot({ path: path.join(SHOTS, "18-desktop.png"), fullPage: true });
 
   if (errs.length) { console.log("ERRORS:\n" + errs.join("\n")); process.exit(1); }
+  // Watch: auto-pause stops at each line end and ▶ carries on (it used to pause again at once); shadowing ends on its line and ▶ continues
+  {
+    const bw = await chromium.launch(Object.assign(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {}, { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] }));
+    const wc = await bw.newContext({ viewport: { width: 390, height: 800 }, permissions: ["microphone"] }); const q = await wc.newPage(); q.on("pageerror", e => errs.push("watch: " + e.message));
+    const sr = 8000, n = sr * 30, tone = Buffer.alloc(44 + n * 2); tone.write("RIFF", 0); tone.writeUInt32LE(36 + n * 2, 4); tone.write("WAVEfmt ", 8); tone.writeUInt32LE(16, 16); tone.writeUInt16LE(1, 20); tone.writeUInt16LE(1, 22); tone.writeUInt32LE(sr, 24); tone.writeUInt32LE(sr * 2, 28); tone.writeUInt16LE(2, 32); tone.writeUInt16LE(16, 34); tone.write("data", 36); tone.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) tone.writeInt16LE(Math.round(2000 * Math.sin((i * 2 * Math.PI * 440) / sr)), 44 + i * 2);
+    const srt = "1\n00:00:00,500 --> 00:00:02,000\nこんにちは。\n\n2\n00:00:02,500 --> 00:00:04,000\n元気ですか。\n\n3\n00:00:04,500 --> 00:00:06,000\nはい。\n";
+    await q.goto(URL + "#watch"); await q.setInputFiles("#wfv", { name: "clip.wav", mimeType: "audio/wav", buffer: tone }); await q.waitForTimeout(200);
+    await q.setInputFiles("#wfj", { name: "jp.srt", mimeType: "text/plain", buffer: Buffer.from(srt) }); await q.waitForTimeout(400);
+    await q.evaluate(() => { WO().auto = true; save(); });
+    const vs = () => q.evaluate(() => { const v = document.querySelector("#wvid"); return { t: v.currentTime, paused: v.paused, cur: W.cur }; });
+    await q.click("#wpp"); await q.waitForFunction(() => document.querySelector("#wvid").paused && W.cur === 0, null, { timeout: 6000 });
+    await q.click("#wpp"); await q.waitForTimeout(900); let s1 = await vs();
+    if (s1.paused || s1.t < 2.2) throw new Error("after an auto-pause, ▶ must carry on to the next line: " + JSON.stringify(s1));
+    await q.waitForFunction(() => document.querySelector("#wvid").paused && W.cur === 1, null, { timeout: 6000 });
+    await q.click("[data-wc=shadow]"); await q.waitForFunction(() => /Done/.test(document.querySelector("#wstat").textContent), null, { timeout: 15000 });
+    await q.click("#wpp"); await q.waitForTimeout(900); s1 = await vs();
+    if (s1.paused || s1.t < 4.2) throw new Error("after shadowing, ▶ must carry on: " + JSON.stringify(s1));
+    await bw.close(); log("Watch: ▶ continues after auto-pause and after shadowing (play → record → you → original)");
+  }
+  // Watch → Auto-time: untimed lines placed on the speech found in the audio; then one tap in Fix timing moves a line and all later ones
+  {
+    const bw = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
+    const q = await (await bw.newContext({ viewport: { width: 390, height: 800 } })).newPage(); q.on("pageerror", e => errs.push("autotime: " + e.message));
+    const sr = 16000, dur = 16, n = sr * dur, a = Buffer.alloc(44 + n * 2), talk = [[1, 2.5], [4, 5], [7, 9.5], [12, 13.5]];
+    a.write("RIFF", 0); a.writeUInt32LE(36 + n * 2, 4); a.write("WAVEfmt ", 8); a.writeUInt32LE(16, 16); a.writeUInt16LE(1, 20); a.writeUInt16LE(1, 22); a.writeUInt32LE(sr, 24); a.writeUInt32LE(sr * 2, 28); a.writeUInt16LE(2, 32); a.writeUInt16LE(16, 34); a.write("data", 36); a.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) { const t = i / sr, on = talk.some(([x, y]) => t >= x && t < y); a.writeInt16LE(Math.round((on ? 9000 : 60) * Math.sin(2 * Math.PI * 900 * t) * (on ? 0.6 + 0.4 * Math.sin(2 * Math.PI * 5 * t) : 1)), 44 + i * 2); }
+    await q.goto(URL + "#watch"); await q.click("[data-wm=music]");
+    await q.setInputFiles("#wfv", { name: "talk.wav", mimeType: "audio/wav", buffer: a }); await q.waitForTimeout(200);
+    await q.click(".wpaste summary"); await q.fill("#wptxt", "こんにちは\n元気？\nきょうはいい天気ですね\nさようなら"); await q.click("[data-wp=jp]");
+    await q.click(".wtap [data-ws=auto]"); await q.waitForFunction(() => W.jp.every(x => x.s != null), null, { timeout: 15000 });
+    const cues = await q.evaluate(() => W.jp.map(x => [x.s, x.e]));
+    cues.forEach(([s0], i) => { if (Math.abs(s0 - talk[i][0]) > 0.25) throw new Error(`auto-time: line ${i + 1} should start near ${talk[i][0]} s, got ${s0} (${JSON.stringify(cues)})`); });
+    if (!(await q.evaluate(() => WO().fix && document.querySelector("#wlines").classList.contains("fixing")))) throw new Error("Fix timing should be on after auto-timing");
+    await q.evaluate(() => { const v = document.querySelector("#wvid"); v.currentTime = 7.6; }); await q.waitForTimeout(150);
+    await q.click('.wl[data-i="2"]'); const fixed = await q.evaluate(() => W.jp.map(x => x.s));
+    if (Math.abs(fixed[2] - 7.6) > 0.05 || Math.abs(fixed[3] - (cues[3][0] + 7.6 - cues[2][0])) > 0.05 || fixed[1] !== cues[1][0]) throw new Error("fix timing should move that line and the later ones only: " + JSON.stringify(fixed));
+    if (!/Line 3 now starts/.test(await q.textContent("#wfixnote"))) throw new Error("fix timing should say what moved");
+    await bw.close(); log(`Watch: Auto-time placed 4 lines on the speech (${cues.map(c => c[0]).join(", ")} s); one Fix-timing tap moved line 3 and after`);
+  }
   // phone layout: no page wider than a 360px screen (that also drags the fixed tab bar away), writing-pad layers lined up with the canvas
   {
     const m = await b.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await m.addInitScript(fakeVoice);

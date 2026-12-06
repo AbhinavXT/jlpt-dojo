@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "src");
-const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO } = require(path.join(SRC, "core.js"));
+const { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO, ALIGN } = require(path.join(SRC, "core.js"));
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log("FAIL:", name, "\n   ", e.message); } };
@@ -320,6 +320,29 @@ for (const [name, L, need] of [["LISTENING", D.LISTENING, [7, 6, 5, 6]], ["LISTE
   for (const k of ["task", "point"]) L[k].forEach((q, i) => { ok(q.intro && q.q && q.lines.length >= 2 && q.en, `${k}${i} fields`); eq(q.opts.length, 4, `${k}${i}`); ok(new Set(q.opts).size === 4, `${k}${i} distinct`); q.lines.forEach(l => ok(["F", "M"].includes(l[0]) && /[ぁ-ん]/.test(l[1]), `${k}${i} line`)); ok(q.intro.endsWith(q.q), `${k}${i}: the question is asked in the intro`); });
   L.utter.forEach((q, i) => { ok(q.pic && q.sit && q.q, `utter${i}`); eq(q.opts.length, 3); });
   L.quick.forEach((q, i) => { ok(["F", "M"].includes(q.line[0]), `quick${i}`); eq(q.opts.length, 3); ok(new Set(q.opts).size === 3); });
+});
+
+// ---- auto-timing ----
+t("ALIGN: finds speech, spreads lines over it, and shifts from a line on", () => {
+  const hop = 0.03, env = new Float32Array(Math.round(20 / hop)).fill(0.01);
+  const talk = [[1, 3], [4, 4.8], [6, 9], [12, 14]]; talk.forEach(([a, b]) => { for (let i = Math.round(a / hop); i < Math.round(b / hop); i++) env[i] = 0.5; });
+  env[Math.round(10 / hop)] = 0.5; // a click, too short to be speech
+  const segs = ALIGN.segments(env, hop);
+  eq(segs.length, 4, "4 stretches of speech"); ok(Math.abs(segs[0][0] - 1) < 0.05 && Math.abs(segs[2][1] - 9) < 0.05, JSON.stringify(segs));
+  const lines = ["こんにちは", "元気？", "きょうはいい天気ですね", "さようなら"], c = ALIGN.fit(lines, segs, 20);
+  eq(c.length, 4); c.forEach((x, i) => { ok(x.e > x.s, "end after start " + i); if (i) ok(x.s >= c[i - 1].s + 0.3, "in order " + i); });
+  ok(Math.abs(c[0].s - 1) < 0.05, "first line starts with the first speech: " + c[0].s);
+  ok(talk.some(([a]) => Math.abs(c[2].s - a) < 0.05), "lines snap to where speech starts: " + c[2].s);
+  ok(c[3].e <= 20, "nothing past the end");
+  // lengths that don't match the speech well still land 1:1 on the stretches (the e2e audio case)
+  const t2 = ALIGN.fit(lines, [[1, 2.5], [4, 5], [7, 9.5], [12, 13.5]], 16); eq(t2.map(x => x.s), [1, 4, 7, 12]);
+  // an opening song with no subtitles is left out, not squeezed into the first lines
+  const op = ALIGN.fit(lines, [[0, 30], [31, 32.5], [34, 35], [37, 39.5], [42, 43.5]], 45); eq(op.map(x => x.s), [31, 34, 37, 42]);
+  // two quick lines in one breath share that stretch
+  const qk = ALIGN.fit(["はい", "そうです", "じゃあ、またあしたね"], [[1, 3], [5, 7]], 8); ok(qk[0].s === 1 && qk[1].s > 1 && qk[1].s < 3 && qk[2].s === 5, JSON.stringify(qk));
+  const z = ALIGN.fit(["a", "b"], [], 10); ok(z[0].s === 0 && z[1].s > 0, "no speech found: spread over the whole file");
+  const sh = ALIGN.shift([{ s: 1, e: 3 }, { s: 4, e: 5 }, { s: 6, e: 8 }], 1, 2.5);
+  eq(sh.map(x => x.s), [1, 2.5, 4.5]); eq(sh[0].e, 2.5, "the previous line ends where the moved one starts"); eq(sh[2].e, 6.5);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

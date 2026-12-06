@@ -520,3 +520,7 @@ main,.card,.hero,.setform,.offform,.hfform,form{min-width:0}
 select,input:not([type=checkbox]):not([type=radio]),textarea,.btn{max-width:100%;min-width:0}
 select{text-overflow:ellipsis}
 .huge2,.sentence,.cloze,.passage,.rdtext,.tok,.big-en{overflow-wrap:anywhere}
+/* Watch: fix timing by tapping lines */
+.wlines.fixing .wl{cursor:crosshair;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mid) 45%,transparent)}
+.wlines.fixing .wl:active{background:color-mix(in srgb,var(--mid) 18%,var(--surface))}
+.wtap details{margin-top:8px}.wtap details summary{cursor:pointer}

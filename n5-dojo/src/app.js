@@ -1908,7 +1908,7 @@ function wLines() {
 }
 function wOpts() {
   const o = WO(), box = $("#wlines"); if (!box) return;
-  box.classList.toggle("kw-off", !o.kw); box.classList.toggle("only-one", !!o.one); box.classList.toggle("blind", !!o.blind);
+  box.classList.toggle("kw-off", !o.kw); box.classList.toggle("only-one", !!o.one); box.classList.toggle("blind", !!o.blind); box.classList.toggle("fixing", !!o.fix && wTimed());
   box.classList.toggle("no-rom", !o.rom); box.classList.toggle("no-furi", !o.furi); box.classList.toggle("en-blur", o.en === "blur"); box.classList.toggle("en-hide", o.en === "hide");
   $$("[data-wo]").forEach(b => { const k = b.dataset.wo; b.classList.toggle("on", k === "en" ? o.en !== "hide" : !!o[k]); b.setAttribute("aria-pressed", String(k === "en" ? o.en !== "hide" : !!o[k])); });
   $('[data-wo="en"]').textContent = { show: "English", blur: "English: blurred", hide: "English: off" }[o.en];
@@ -1964,6 +1964,23 @@ function wSaveLine(i, v) {
   const b = $(`.wstar[data-save="${i}"]`); if (b) { const on = !!S.custom[id]; b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; }
 }
 ACTS.wclose = () => $("#wsheet").classList.remove("open");
+// Auto-timing: decode the file's audio here on the device, keep the voice band (250–3500 Hz), measure loudness every 30 ms,
+// then let ALIGN place the lines on the stretches of speech. Nothing is uploaded.
+async function wAutoTime(url, lines, song) {
+  const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC || !OAC) throw new Error("This browser can't analyse audio.");
+  const buf = await (await fetch(url)).arrayBuffer();
+  if (buf.byteLength > 700e6) throw new Error("This file is too big to analyse on the phone. Tap lines to fix the timing instead.");
+  let ac; try { ac = new AC({ sampleRate: 16000 }); } catch (e) { ac = new AC(); }
+  let audio; try { audio = await ac.decodeAudioData(buf); } catch (e) { throw new Error("Couldn't read the sound of this file (try .mp4, .webm, .mp3 or .m4a). You can still tap lines to fix the timing."); } finally { if (ac.close) ac.close(); }
+  const off = new OAC(1, audio.length, audio.sampleRate), src = off.createBufferSource(), hp = off.createBiquadFilter(), lp = off.createBiquadFilter();
+  src.buffer = audio; hp.type = "highpass"; hp.frequency.value = 250; lp.type = "lowpass"; lp.frequency.value = 3500;
+  src.connect(hp); hp.connect(lp); lp.connect(off.destination); src.start();
+  const d = (await off.startRendering()).getChannelData(0), sr = audio.sampleRate, hop = 0.03, step = Math.round(sr * hop), n = Math.floor(d.length / step), raw = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (let j = i * step, J = j + step; j < J; j++) e += d[j] * d[j]; raw[i] = Math.sqrt(e / step); }
+  const env = raw.map((x, i) => (raw[Math.max(0, i - 2)] + raw[Math.max(0, i - 1)] + x + raw[Math.min(n - 1, i + 1)] + raw[Math.min(n - 1, i + 2)]) / 5);
+  return ALIGN.fit(lines, ALIGN.segments(env, hop), audio.duration, song);
+}
 
 VIEWS.watch = () => {
   const o = WO(), mu = wMusic(), subs = mu ? ".lrc,.txt,.srt,.vtt,.ass,.ssa" : ".srt,.vtt,.ass,.ssa,.lrc", ck = b => (b ? "✓ " : "");
@@ -1985,16 +2002,19 @@ VIEWS.watch = () => {
     ${W.url ? `<div class="wbar">${mu ? `<div class="wseek"><span id="wt0">0:00</span><input type="range" id="wseek" min="0" max="1000" value="0" aria-label="Position"><span id="wt1">0:00</span></div>` : ""}
       <div class="wtrans"><button class="wic" data-wc="replay" aria-label="Replay line" title="Replay this line">↺</button><button class="wic" data-wc="prev" aria-label="Previous line" title="Previous line">⏮</button>
         <button class="wplay" id="wpp" aria-label="Play">▶</button><button class="wic" data-wc="next" aria-label="Next line" title="Next line">⏭</button><button class="wic wspd" id="wspd" title="Speed (tap to change)">1×</button></div></div>` : ""}
-    ${syncing ? `<div class="wtap"><div class="small"><b>Time the lyrics:</b> play the ${mu ? "song" : "video"} and tap <b>Line starts</b> the moment each highlighted line begins. Undo steps back a line.</div>
-      <div class="wctl"><button class="btn wtap-go" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div></div>` : ""}
+    ${syncing ? `<div class="wtap"><div class="small"><b>These ${mu ? "lyrics" : "lines"} have no timings yet.</b> <b>Auto-time</b> listens to the ${mu ? "song" : "video"} and places every line in a few seconds; then just watch, and if a line is off, tap it the moment you hear it start: it and every line after it move together.</div>
+      <div class="wctl"><button class="btn wtap-go" data-ws="auto">✨ Auto-time</button></div>
+      <details class="small"><summary class="muted">Or time them by hand</summary><div class="wctl"><button class="btn sm" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div><span class="muted">Play, and tap the moment each highlighted line begins.</span></details></div>` : ""}
+    ${W.fixed ? `<div class="note small" id="wfixnote">${esc(W.fixed)}</div>` : ""}
     <div class="wtools" role="toolbar" aria-label="Practice"><button class="wtool tg" data-wo="loop" title="Repeat the current line until you turn this off"><i>🔁</i>Loop</button><button class="wtool tg" data-wo="auto" title="Pause after every line"><i>⏸</i>Auto-pause</button>
       <button class="wtool tg" data-wo="blind" title="Hide each line until you tap it: listen first, then check"><i>👂</i>Hear first</button><button class="wtool" data-wc="shadow" title="Play the line, then record yourself saying it, then hear both"><i>🎙</i>Shadow</button>
-      <button class="wtool" data-wc="dict" title="Hear the line and type what you hear"><i>✎</i>Dictation</button><button class="wtool tg" data-wo="one" title="Show only lines with exactly one new word"><i>①</i>1-new</button></div>
+      <button class="wtool" data-wc="dict" title="Hear the line and type what you hear"><i>✎</i>Dictation</button><button class="wtool tg" data-wo="one" title="Show only lines with exactly one new word"><i>①</i>1-new</button>${W.jp.length ? `<button class="wtool tg" data-wo="fix" title="Timing off? Tap a line the moment you hear it start: it and every later line move to match"><i>🎯</i>Fix timing</button>` : ""}</div>
     <div id="wdict" class="wdict" hidden></div>
     <details class="wmore"><summary><span>Aa</span> Display, speed and timing</summary><div class="wpanel">
       <div class="wrow"><span class="wlab">Show</span><button class="pill sm tg" data-wo="rom">Romaji</button><button class="pill sm tg" data-wo="furi">Furigana</button><button class="pill sm tg" data-wo="en">English</button><button class="pill sm tg" data-wo="kw" title="Colour words: known, learning, new">Colours</button><button class="pill sm tg" data-wo="clip" title="Starring a line also saves its real audio with the card">Save audio</button></div>
       <div class="wrow wspeed"><span class="wlab">Speed</span>${[0.5, 0.75, 1, 1.25, 1.5].map(r => `<button class="pill sm tg" data-wr="${r}">${r}×</button>`).join("")}<input type="range" id="wrate" min="0.25" max="2" step="0.05" aria-label="Playback speed"><b id="wrv"></b></div>
       <div class="wrow"><span class="wlab">Timing</span><span class="wsync">${mu ? "Lyrics" : "Subtitles"} <button class="pill sm" data-wc="early" aria-label="Show ${mu ? "lyrics" : "subtitles"} earlier">−</button><span id="woff"></span><button class="pill sm" data-wc="late" aria-label="Show ${mu ? "lyrics" : "subtitles"} later">+</button></span>
+      ${wTimed() && W.url ? `<button class="pill sm" data-ws="auto" title="Ignore the current timings and place every line from the audio">✨ Auto-time</button>` : ""}
       ${wTimed() ? `<button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}` : ""}</div></div></details>
     <div id="wkw"></div><div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
@@ -2021,7 +2041,8 @@ VIEWS.watch = () => {
 
   const cueAt = t => { if (syncing) return wNextSync(); let i = -1; for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) if (t < W.jp[k].e + W.off) i = k; return i; };
   const lastStarted = t => { let i = 0; if (syncing) return Math.max(0, wNextSync() - 1); for (let k = 0; k < W.jp.length && W.jp[k].s + W.off <= t; k++) i = k; return i; };
-  const seek = (i, stop) => { if (!W.jp[i] || W.jp[i].s == null || !W.url) return; W.held = -1; W.stopAt = stop ? i : -1; if (WO().loop) W.loopI = i; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
+  let shTok = 0; // bumped by any user action, so a shadowing run in progress never pauses the video after you've taken over
+  const seek = (i, stop) => { if (!W.jp[i] || W.jp[i].s == null || !W.url) return; shTok++; W.held = -1; W.stopAt = stop ? i : -1; if (WO().loop) W.loopI = i; v.currentTime = W.jp[i].s + W.off + 0.01; v.play(); };
   W.loopI = -1; W.stopAt = -1;
   // listening time counts toward your daily study (and the streak); real time while playing, not media time
   let lastT = 0; v.addEventListener("timeupdate", () => { const now = Date.now(); if (!v.paused && lastT && now - lastT < 3000) imLog(mu ? "m" : "w", (now - lastT) / 1000); lastT = v.paused ? 0 : now; });
@@ -2057,7 +2078,7 @@ VIEWS.watch = () => {
   // transport: big play/pause, seek bar (music), speed chip that steps through the presets
   const pp = $("#wpp"), sk = $("#wseek"), mmss = x => (isFinite(x) ? `${Math.floor(x / 60)}:${z2(Math.floor(x % 60))}` : "0:00");
   const ppIcon = () => { if (pp) { pp.textContent = v.paused ? "▶" : "❚❚"; pp.setAttribute("aria-label", v.paused ? "Play" : "Pause"); pp.classList.toggle("on", !v.paused); } const d = $(".wdisc"); if (d) d.classList.toggle("spin", !v.paused); };
-  if (pp) pp.addEventListener("click", () => { if (v.paused) { W.held = -1; v.play().catch(() => {}); } else v.pause(); });
+  if (pp) pp.addEventListener("click", () => { shTok++; if (v.paused) { const c = W.jp[W.cur]; W.held = c && c.e != null && v.currentTime >= c.e + W.off - 0.25 ? W.cur : -1; v.play().catch(() => {}); } else v.pause(); });
   ["play", "pause", "ended"].forEach(ev => v.addEventListener(ev, ppIcon));
   let dragging = false;
   const seekUI = () => { if (!sk || dragging || !sk.isConnected) return; sk.value = v.duration ? Math.round((1000 * v.currentTime) / v.duration) : 0; sk.style.setProperty("--p", sk.value / 10 + "%"); $("#wt0").textContent = mmss(v.currentTime); $("#wt1").textContent = mmss(v.duration); };
@@ -2069,12 +2090,23 @@ VIEWS.watch = () => {
     const k = b.dataset.wo; if (k === "en") o.en = { show: "blur", blur: "hide", hide: "show" }[o.en]; else o[k] = !o[k];
     if (k === "loop") W.loopI = o.loop ? (W.cur >= 0 ? W.cur : lastStarted(v.currentTime)) : -1;
     if (k === "blind") $$(".wl.rev", box).forEach(e => e.classList.remove("rev"));
+    if (k === "fix") { W.fixed = null; const n = $("#wfixnote"); if (n) n.textContent = o.fix ? "Fix timing: play, and tap a line the moment you hear it start. It and every later line move to match." : "Timing saved."; if (n && !o.fix) setTimeout(() => { n.hidden = true; }, 2500); }
     save(); wOpts();
   }));
   // Tap-along timing for plain lyrics: each tap stamps the highlighted line's start (and the previous line's end).
   const syncUI = () => { const k = wNextSync(), n = $("#wsn"); if (n) n.textContent = `${Math.max(0, k)}/${W.jp.length}`; W.cur = -2; update(); };
   $$(".wcard [data-ws]").forEach(b => b.addEventListener("click", () => {
     const c = b.dataset.ws, k = wNextSync(), t = Math.round((v.currentTime - W.off) * 1000) / 1000;
+    if (c === "auto") {
+      if (!W.url) return alert(`Pick the ${mu ? "song" : "video"} first.`);
+      b.disabled = true; const label = b.innerHTML; b.textContent = "Listening to the audio…"; v.pause();
+      wAutoTime(W.url, W.jp.map(x => x.t), mu).then(cues => {
+        cues.forEach((c2, k) => { W.jp[k].s = c2.s; W.jp[k].e = c2.e; }); W.off = 0; WO().fix = true; save(); wSave();
+        W.fixed = `Timed ${cues.length} lines from the audio. Play it: when a line is off, tap that line the moment you hear it start (🎯 Fix timing is on). Turn Fix timing off when it's right.`;
+        VIEWS.watch(); const nv = $("#wvid"); if (nv) nv.addEventListener("loadedmetadata", () => { nv.currentTime = Math.max(0, cues[0].s - 0.5); }, { once: true });
+      }).catch(err => { b.disabled = false; b.innerHTML = label; alert(err.message || "Couldn't analyse the audio."); });
+      return;
+    }
     if (c === "mark") {
       if (!W.url) return alert(`Pick the ${mu ? "song" : "video"} first, then play it and tap along.`);
       if (v.paused) { v.play(); return; } // first tap just starts playback
@@ -2094,11 +2126,20 @@ VIEWS.watch = () => {
   // Shadowing: hear the line, then say it while it records, then hear yourself and the original again
   const shadow = async i => {
     const cue = W.jp[i]; if (!cue || cue.s == null || !W.url) return alert(`Pick the ${mu ? "song" : "video"} and timed ${mu ? "lyrics" : "subtitles"} first.`);
-    const dur = Math.max(1, (cue.e - cue.s) / (v.playbackRate || 1)); W.held = i;
-    stat("Listen…"); v.currentTime = cue.s + W.off + 0.01; await v.play();
-    await new Promise(r => setTimeout(r, dur * 1000)); v.pause();
-    try { stat("● Your turn: say the line"); const clip = await recordClip(dur * 1000 + 1200); stat("You:"); const a = new Audio(clip); await a.play(); a.onended = () => { stat("Original:"); seek(i); setTimeout(() => { if (W.cur === i) v.pause(); stat(); }, dur * 1000 + 300); }; }
-    catch (err) { stat(err.message || "Microphone blocked: allow it in site settings."); }
+    const dur = Math.max(1, (cue.e - cue.s) / (v.playbackRate || 1)), tok = ++shTok, alive = () => tok === shTok && v.isConnected;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const stopAtEnd = () => { v.pause(); W.held = i; W.cur = i; }; // stay on this line; Play then carries on to the next one
+    W.held = i; W.stopAt = -1; stat("Listen…"); v.currentTime = cue.s + W.off + 0.01;
+    try { await v.play(); } catch (e) { return stat("Press ▶ once, then try Shadow again."); }
+    await sleep(dur * 1000); if (!alive()) return; stopAtEnd();
+    try {
+      stat("● Your turn: say the line"); const clip = await recordClip(dur * 1000 + 1200); if (!alive()) return;
+      stat("You:"); const a = new Audio(clip);
+      await new Promise(res => { a.onended = res; a.onerror = res; a.play().catch(res); setTimeout(res, dur * 1000 + 3000); }); if (!alive()) return;
+      stat("Original:"); v.currentTime = cue.s + W.off + 0.01; W.held = i; await v.play().catch(() => {});
+      await sleep(dur * 1000 + 300); if (!alive()) return; stopAtEnd(); stat("Done. ▶ continues, ↻ Shadow again");
+      setTimeout(() => alive() && stat(), 4000);
+    } catch (err) { stopAtEnd(); stat(err.message || "Microphone blocked: allow it in site settings."); }
   };
   // Dictation on a real line: hear it (stops at the end of the line), type it in kana or romaji, see how close you got
   const dictate = i => {
@@ -2121,6 +2162,14 @@ VIEWS.watch = () => {
   $("#wdict").addEventListener("click", e => { const b = e.target.closest("[data-dx]"); if (!b) return; if (b.dataset.dx === "close") { $("#wdict").hidden = true; return; } seek(+$("#wdict").dataset.i, true); });
   box.addEventListener("click", e => {
     const sv = e.target.closest("[data-save]"); if (sv) { wSaveLine(+sv.dataset.save, v); return; }
+    const fx = WO().fix && wTimed() && e.target.closest(".wl");
+    if (fx) { // "this line starts now": move it and every later line, keep playing
+      const i = +fx.dataset.i, t = Math.round((v.currentTime - W.off) * 1000) / 1000, d = t - W.jp[i].s;
+      W.jp = ALIGN.shift(W.jp, i, t); wSave(); W.cur = -2; update();
+      const n = $("#wfixnote") || (() => { const x = document.createElement("div"); x.id = "wfixnote"; x.className = "note small"; $("#wdict").before(x); return x; })();
+      n.textContent = `Line ${i + 1} now starts at ${Math.floor(t / 60)}:${z2(Math.floor(t % 60))} (${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} s); the ${W.jp.length - i - 1} lines after it moved too.`;
+      return;
+    }
     const bl = e.target.closest(".blind .wl:not(.rev)"); if (bl) { bl.classList.add("rev"); return; } // hear first: the first tap only reveals the line
     const tk = e.target.closest("[data-w]");
     if (tk) { const [i, j] = tk.dataset.w.split(".").map(Number); if (!v.paused) v.pause(); wSheet(W.words[i][j]); return; }

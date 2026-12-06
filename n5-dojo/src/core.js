@@ -628,4 +628,78 @@ const CARDIO = (() => {
   return { parse, guess, furigana, splitLine };
 })();
 
-if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO };
+// ---------------- auto-timing untimed lines against the audio ----------------
+// segments(): where someone is talking, from a voice-band loudness envelope (one value per `hop` seconds).
+// fit(): spreads the lines over that speech in proportion to their length, snapping to where speech starts.
+// shift(): "this line starts now": moves that line and every later one by the same amount.
+const ALIGN = (() => {
+  const r3 = x => Math.round(x * 1000) / 1000;
+  function segments(env, hop) {
+    if (!env.length) return [];
+    const sorted = Float32Array.from(env).sort(), q = p => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+    const floor = q(0.15), top = q(0.95), thr = floor + 0.3 * (top - floor);
+    if (top <= floor) return [];
+    const raw = []; let st = -1;
+    for (let i = 0; i <= env.length; i++) { const on = i < env.length && env[i] > thr; if (on && st < 0) st = i; if (!on && st >= 0) { raw.push([st * hop, i * hop]); st = -1; } }
+    const m = []; for (const g of raw) { const l = m[m.length - 1]; if (l && g[0] - l[1] < 0.35) l[1] = g[1]; else m.push(g.slice()); }
+    return m.filter(g => g[1] - g[0] >= 0.2).map(g => [r3(g[0]), r3(g[1])]);
+  }
+  const weight = t => Math.max(2, String(t || "").replace(/[\s、。，．！？!?,.「」『』（）()…・ー〜~♪\-]/g, "").length);
+  // Alignment by dynamic programming. Lines are cut into groups and the speech stretches into runs; each group of lines
+  // takes one run (the group's first line starts where the run's speech starts). Costs: a run whose length doesn't fit
+  // the group's text, a line starting mid-speech (no pause before it), a pause inside a line, and speech left without a
+  // line (an opening song, say). The cheapest plan wins; lines inside a group share its speech by length.
+  const COST = { mid: 0.4, gap: 0.15, skip: 0.6, skip0: 0.3 };
+  function plan(w, segs, rate) {
+    const K = w.length, M = segs.length, Lmax = Math.max(4, Math.ceil(K / M) + 2), Gmax = Math.max(8, Math.ceil(M / K) + 4);
+    const sp = [0]; segs.forEach((g, j) => sp.push(sp[j] + g[1] - g[0]));
+    const cw = [0]; w.forEach((x, i) => cw.push(cw[i] + x));
+    const f = Array.from({ length: K + 1 }, () => new Float64Array(M + 1).fill(Infinity)), back = Array.from({ length: K + 1 }, () => new Array(M + 1));
+    f[0][0] = 0;
+    for (let i = 0; i <= K; i++) for (let j = 0; j <= M; j++) {
+      const c = f[i][j]; if (c === Infinity) continue;
+      if (j < M) { const x = c + COST.skip0 + COST.skip * (segs[j][1] - segs[j][0]); if (x < f[i][j + 1]) { f[i][j + 1] = x; back[i][j + 1] = [i, j, 0]; } }
+      for (let a = 1; a <= Lmax && i + a <= K; a++) {
+        const exp = rate * (cw[i + a] - cw[i]);
+        for (let b = 1; b <= Gmax && j + b <= M; b++) {
+          const got = sp[j + b] - sp[j], x = c + ((got - exp) * (got - exp)) / (exp + 1) + COST.mid * (a - 1) + COST.gap * Math.max(0, b - a);
+          if (x < f[i + a][j + b]) { f[i + a][j + b] = x; back[i + a][j + b] = [i, j, 1]; }
+        }
+      }
+    }
+    if (f[K][M] === Infinity) return null;
+    const groups = []; for (let i = K, j = M; i || j;) { const [pi, pj, used] = back[i][j]; if (used) groups.unshift([pi, i, pj, j]); i = pi; j = pj; }
+    return { groups, used: groups.reduce((a, [, , j0, j1]) => a + sp[j1] - sp[j0], 0) };
+  }
+  // seconds per character: speech runs ~3–12 characters a second; sung lyrics are slower
+  function fit(lines, segs, dur, song) {
+    if (!lines.length) return [];
+    if (!segs.length) segs = [[0, dur]];
+    const w = lines.map(weight), Wt = w.reduce((a, b) => a + b, 0), clamp = r => Math.min(song ? 1.2 : 0.35, Math.max(song ? 0.12 : 0.08, r));
+    let P = plan(w, segs, clamp(segs.reduce((a, g) => a + g[1] - g[0], 0) / Wt));
+    if (P) { const P2 = plan(w, segs, clamp(P.used / Wt)); if (P2) P = P2; } // second pass with the speaking rate actually used
+    if (!P) P = { groups: [[0, lines.length, 0, segs.length]] };
+    const out = new Array(lines.length);
+    for (const [i0, i1, j0, j1] of P.groups) {
+      const run = segs.slice(j0, j1), S = run.reduce((a, g) => a + g[1] - g[0], 0), gw = w.slice(i0, i1), GW = gw.reduce((a, b) => a + b, 0);
+      const wall = x => { for (const [a, b] of run) { if (x <= b - a + 1e-9) return a + x; x -= b - a; } return run[run.length - 1][1]; };
+      let cum = 0;
+      for (let k = i0; k < i1; k++) {
+        const s = wall((S * cum) / GW); cum += w[k];
+        const e = k + 1 < i1 ? wall((S * cum) / GW) : Math.min(dur, run[run.length - 1][1] + 0.3);
+        out[k] = { s: r3(s), e: r3(Math.max(s + 0.3, e)) };
+      }
+    }
+    for (let k = 1; k < out.length; k++) { if (out[k].s < out[k - 1].s + 0.3) out[k].s = r3(out[k - 1].s + 0.3); if (out[k - 1].e > out[k].s) out[k - 1].e = out[k].s; }
+    return out;
+  }
+  function shift(cues, i, start) {
+    const d = start - cues[i].s, out = cues.map(c => Object.assign({}, c));
+    for (let k = i; k < out.length; k++) { if (out[k].s != null) out[k].s = r3(Math.max(0, out[k].s + d)); if (out[k].e != null) out[k].e = r3(Math.max(0.3, out[k].e + d)); }
+    if (i > 0 && out[i - 1].e != null && out[i - 1].e > out[i].s) out[i - 1].e = out[i].s;
+    return out;
+  }
+  return { segments, fit, shift, weight };
+})();
+
+if (typeof module !== "undefined") module.exports = { FSRS, IME, CONJ, NUM, STAGE, SUBS, SAY, ACCENT, PITCHA, KNOW, TUTOR, FORECAST, CARDIO, ALIGN };
