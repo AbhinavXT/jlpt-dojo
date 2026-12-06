@@ -69,8 +69,8 @@ function strokeSamples(ch) {
 class Writer {
   constructor(host, ch, opts = {}) {
     this.ch = ch; this.opts = opts; this.exp = strokeSamples(ch); this.i = 0; this.misses = 0; this.missI = 0; this.hinted = false; this.done = false;
-    host.innerHTML = `<div class="wpad"><svg class="wl outline ${opts.guide ? "" : "hide"}" viewBox="0 0 109 109">${this.exp.map(s => `<path d="${s.d}"/>`).join("")}</svg>
-      <svg class="wl ink" viewBox="0 0 109 109"></svg><svg class="wl hint" viewBox="0 0 109 109"></svg><canvas width="436" height="436"></canvas>
+    host.innerHTML = `<div class="wpad"><svg class="wlay outline ${opts.guide ? "" : "hide"}" viewBox="0 0 109 109">${this.exp.map(s => `<path d="${s.d}"/>`).join("")}</svg>
+      <svg class="wlay ink" viewBox="0 0 109 109"></svg><svg class="wlay hint" viewBox="0 0 109 109"></svg><canvas width="436" height="436"></canvas>
       <div class="wcross"></div></div><div class="wmsg small" aria-live="polite"></div>`;
     this.cv = host.querySelector("canvas"); this.ctx = this.cv.getContext("2d"); this.ink = host.querySelector(".ink"); this.hintL = host.querySelector(".hint");
     this.outline = host.querySelector(".outline"); this.msg = host.querySelector(".wmsg");

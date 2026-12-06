@@ -206,7 +206,7 @@ a.tbtn{text-decoration:none}
 /* v3: writing, furigana, guide */
 .wphost{margin:10px auto;width:100%;max-width:340px;align-self:center}
 .wpad{position:relative;width:100%;aspect-ratio:1;border:2px solid var(--line);border-radius:12px;background:var(--surface2);touch-action:none;overflow:hidden}
-.wpad .wl{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.wpad .wlay{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .wpad .outline{stroke:var(--line);stroke-width:5}
 .wpad .outline.hide{opacity:0}
 .wpad .ink{stroke:var(--text);stroke-width:4}
@@ -526,6 +526,14 @@ nav a i{font-family:var(--mincho);font-weight:700}
 .thm b{font-family:var(--serif);font-size:15px;line-height:1.1}.thm span:last-child{font-size:11px;opacity:.7;line-height:1.2}
 .thm.on{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
 @media (prefers-reduced-motion:reduce){.btn,.kcell,.mtile,.tbtn{transition:none}}
+/* ---- phones: nothing may be wider than the screen (a wide page also drags the fixed tab bar off-screen) ---- */
+html,body{max-width:100%;overflow-x:clip}
+main,.card,.hero,.setform,.offform,.hfform,form{min-width:0}
+.setform,.offform{grid-template-columns:minmax(0,1fr)}
+.setform label,label{min-width:0;max-width:100%}
+select,input:not([type=checkbox]):not([type=radio]),textarea,.btn{max-width:100%;min-width:0}
+select{text-overflow:ellipsis}
+.huge2,.sentence,.cloze,.passage,.rdtext,.tok,.big-en{overflow-wrap:anywhere}
 
 </style>
 </head>
@@ -2842,8 +2850,8 @@ function strokeSamples(ch) {
 class Writer {
   constructor(host, ch, opts = {}) {
     this.ch = ch; this.opts = opts; this.exp = strokeSamples(ch); this.i = 0; this.misses = 0; this.missI = 0; this.hinted = false; this.done = false;
-    host.innerHTML = `<div class="wpad"><svg class="wl outline ${opts.guide ? "" : "hide"}" viewBox="0 0 109 109">${this.exp.map(s => `<path d="${s.d}"/>`).join("")}</svg>
-      <svg class="wl ink" viewBox="0 0 109 109"></svg><svg class="wl hint" viewBox="0 0 109 109"></svg><canvas width="436" height="436"></canvas>
+    host.innerHTML = `<div class="wpad"><svg class="wlay outline ${opts.guide ? "" : "hide"}" viewBox="0 0 109 109">${this.exp.map(s => `<path d="${s.d}"/>`).join("")}</svg>
+      <svg class="wlay ink" viewBox="0 0 109 109"></svg><svg class="wlay hint" viewBox="0 0 109 109"></svg><canvas width="436" height="436"></canvas>
       <div class="wcross"></div></div><div class="wmsg small" aria-live="polite"></div>`;
     this.cv = host.querySelector("canvas"); this.ctx = this.cv.getContext("2d"); this.ink = host.querySelector(".ink"); this.hintL = host.querySelector(".hint");
     this.outline = host.querySelector(".outline"); this.msg = host.querySelector(".wmsg");

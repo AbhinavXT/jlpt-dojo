@@ -416,6 +416,22 @@ const errs = [];
   await d.goto(URL + "#today"); if (SHOTS) await d.screenshot({ path: path.join(SHOTS, "18-desktop.png"), fullPage: true });
 
   if (errs.length) { console.log("ERRORS:\n" + errs.join("\n")); process.exit(1); }
+  // phone layout: no page wider than a 360px screen (that also drags the fixed tab bar away), writing-pad layers lined up with the canvas
+  {
+    const m = await b.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await m.addInitScript(fakeVoice);
+    const q = await m.newPage(); q.on("pageerror", e => errs.push("phone: " + e.message));
+    const wide = [];
+    for (const h of ["#today", "#more", "#settings", "#handsfree", "#browse/vocab", "#browse/kanji", "#drills", "#drills/conj", "#drills/write", "#drills/say", "#drills/jlisten", "#guide/keigo", "#test", "#plan", "#stats", "#watch", "#reader", "#talk"]) {
+      await q.goto(URL + h); await q.waitForTimeout(120); await q.evaluate(() => document.querySelectorAll("details").forEach(d => (d.open = true)));
+      const over = await q.evaluate(() => { const vw = document.documentElement.clientWidth; const el = [...document.querySelectorAll("main *")].find(e => e.getBoundingClientRect().right > vw + 1 && !e.closest(".wtools,.wlines,.guide table,nav,.tlog,.kwlist,.passage.sm")); return el ? `${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}px` : ""; });
+      if (over) wide.push(`${h}: ${over}`);
+    }
+    if (wide.length) throw new Error("wider than a 360px phone screen:\n  " + wide.join("\n  "));
+    await q.goto(URL + "#drills/write");
+    const lay = await q.evaluate(() => { const c = document.querySelector(".wpad canvas").getBoundingClientRect(); return [...document.querySelectorAll(".wpad svg")].map(s => { const st = getComputedStyle(s), r = s.getBoundingClientRect(); return Math.abs(r.left - c.left) + Math.abs(r.width - c.width) + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + parseFloat(st.borderLeftWidth); }); });
+    if (!lay.length || lay.some(x => x > 0.5)) throw new Error("writing-pad layers must sit exactly on the canvas: " + lay);
+    await m.close(); log("phone layout: no page wider than 360px; writing-pad guide and ink line up with the canvas");
+  }
   console.log("\nE2E: all checks passed, no page errors");
   await b.close();
 })().catch(e => { console.log("E2E FAILED:", e.message, errs.length ? "\n" + errs.join("\n") : ""); process.exit(1); });
