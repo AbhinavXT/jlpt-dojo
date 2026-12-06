@@ -547,6 +547,16 @@ select{text-overflow:ellipsis}
   #wkw{order:2}
 }
 
+/* kanji memory parts, story lessons, sound pairs */
+.mm-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.mm-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.mm-chip{padding:2px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:14px}
+.st-line{padding:6px 0;border-bottom:1px solid var(--line)}
+.st-line.st-on{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px;padding-left:6px}
+.st-jp{font-size:19px;line-height:1.9}
+.st-key{padding:10px 12px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.snd-opt{width:100%}
+
 </style>
 </head>
 <body>
@@ -2780,6 +2790,474 @@ const LISTENING4 = {
   ]
 };
 
+// Kanji components and memory stories (written for this app). p = [component, English name]; m = meaning story; r = optional reading hook
+const KANJI_MNEMO = {
+"一": { p: [["一","one line"]], m: "A single horizontal stroke: ONE line, nothing else." },
+"二": { p: [["二","two lines"]], m: "Two strokes stacked up, a short one over a long one: TWO.", r: "Two is knee-deep in 'nee' (ニ)." },
+"三": { p: [["三","three lines"]], m: "Three strokes in a pile make THREE, like three planks.", r: "Three planks in the 'sun' (サン)." },
+"四": { p: [["囗","box"],["儿","legs"]], m: "A BOX with two LEGS poking out underneath, and a FOUR-legged table is born." },
+"五": { p: [["一","one line"],["二","two lines"]], m: "A fence with a crossbar and posts: it takes FIVE rails to make a gate." },
+"六": { p: [["亠","lid"],["八","eight"]], m: "A LID on top of two legs spread wide, a table with SIX things stacked beneath it.", r: "Six rocks: 'roku' sounds like 'rock' (ロク)." },
+"七": { p: [["七","cut cross"]], m: "A line cut by a hooked blade, the lucky SEVEN slices the cake." },
+"八": { p: [["八","spreading strokes"]], m: "Two strokes spreading out like a mountain base or a hat brim: EIGHT widens as it falls." },
+"九": { p: [["丿","slash"],["乙","hook"]], m: "A bent arm with a hook at the end, reaching for NINE sweets." },
+"十": { p: [["十","cross"]], m: "A plain cross, like a plus sign: TEN is a full set of fingers crossed." },
+"日": { p: [["日","sun"]], m: "A picture of the SUN as a window with a bar of light across it; one sun, one DAY." },
+"月": { p: [["月","moon"]], m: "A crescent MOON with two bars of cloud across it; one moon cycle is a MONTH." },
+"火": { p: [["火","fire"]], m: "A bonfire with two sparks flying off each side: FIRE." },
+"水": { p: [["水","water"]], m: "A stream in the middle with droplets splashing out on both sides: WATER." },
+"木": { p: [["木","tree"]], m: "A TREE with a trunk, two branches and roots below; the wood of it is WOOD." },
+"金": { p: [["人","roof"],["王","king"],["丶","nuggets"]], m: "Under a ROOF, a vault holds a KING's nuggets: GOLD, the original MONEY.", r: "Gold coins go 'kin-g' (キン)." },
+"土": { p: [["土","sprout in ground"]], m: "A little plant pushing up through a line of ground: EARTH and SOIL." },
+"曜": { p: [["日","sun"],["羽","wings"],["隹","bird"]], m: "The SUN shines on a BIRD flapping its WINGS, and each DAY OF THE WEEK it glows with another name." },
+"人": { p: [["人","person"]], m: "A PERSON seen from the side, walking on two legs.", r: "A person called 'Jin' (ジン)." },
+"本": { p: [["木","tree"],["一","line"]], m: "A TREE with a line marking its roots: the ORIGIN, and BOOKS come from trees too.", r: "Hon: 'Hon, pass me the book' (ホン)." },
+"口": { p: [["口","mouth"]], m: "A square opening, an open MOUTH." },
+"目": { p: [["目","eye"]], m: "An EYE turned on its side, with the pupil lines inside the frame." },
+"耳": { p: [["耳","ear"]], m: "An EAR drawn with the outer curve and the inner folds." },
+"手": { p: [["手","hand"]], m: "A HAND with fingers fanning out and a wrist line at the bottom." },
+"足": { p: [["口","mouth"],["止","stop"]], m: "A FOOT walks until it STOPS at a doorway. The FOOT is enough, so it SUFFICES." },
+"山": { p: [["山","mountain"]], m: "Three peaks, the tall one in the middle: a MOUNTAIN.", r: "A mountain is a 'sun'-lit peak (サン)." },
+"川": { p: [["川","flowing stream"]], m: "Three streams flowing down side by side: a RIVER." },
+"田": { p: [["田","paddy"]], m: "A RICE FIELD divided by raised banks into four plots." },
+"天": { p: [["一","line"],["大","big"]], m: "A line over a BIG person: whatever is above a giant is HEAVEN, the SKY." },
+"気": { p: [["气","steam"],["メ","cross"]], m: "Steam rising from a cooking pot: the SPIRIT of the meal, the AIR it carries.", r: "Ki: the 'key' to your spirit (キ)." },
+"雨": { p: [["一","line"],["冂","frame"],["丶","drops"]], m: "Cloud lines in a frame with DROPS falling inside: RAIN." },
+"花": { p: [["艹","grass"],["化","change"]], m: "A plant (GRASS) that CHANGES into something colourful: a FLOWER." },
+"空": { p: [["穴","hole"],["工","craft"]], m: "A HOLE worked through by a CRAFTsman: it is EMPTY, open to the SKY." },
+"上": { p: [["上","mark above a line"]], m: "A small mark sitting ABOVE a line: UP." },
+"下": { p: [["下","mark below a line"]], m: "A small mark hanging BELOW a line: DOWN." },
+"中": { p: [["口","box"],["丨","line"]], m: "A line skewering the MIDDLE of a box: the target hit INSIDE.", r: "Chew in the middle (チュウ)." },
+"大": { p: [["大","person with arms out"]], m: "A person stretching arms wide: how BIG was the fish?", r: "Dai: 'die' for a big thing (ダイ)." },
+"小": { p: [["小","small bits"]], m: "A line with two tiny bits on either side, so SMALL they nearly vanish." },
+"右": { p: [["ナ","hand"],["口","mouth"]], m: "The HAND you use to put food in your MOUTH is on the RIGHT." },
+"左": { p: [["ナ","hand"],["工","tool"]], m: "The HAND that holds the TOOL steady is on the LEFT." },
+"外": { p: [["夕","evening"],["卜","divining"]], m: "At EVENING the fortune teller reads signs OUTSIDE under the stars." },
+"東": { p: [["木","tree"],["日","sun"]], m: "The SUN rises up behind a TREE in the EAST." },
+"西": { p: [["西","covered basket"]], m: "A bird settling into a covered nest at sunset in the WEST." },
+"南": { p: [["十","ten"],["冂","frame"],["羊","sheep"]], m: "Ten SHEEP in a pen enjoy the warm SOUTH.", r: "Sheep say 'nan?' (ナン)." },
+"北": { p: [["丬","person"],["匕","person"]], m: "Two people back to back, turning away from the cold NORTH." },
+"子": { p: [["子","baby"]], m: "A baby with a big head and arms stretched: a CHILD." },
+"女": { p: [["女","kneeling woman"]], m: "A WOMAN kneeling, arms crossed in front." },
+"男": { p: [["田","rice field"],["力","power"]], m: "POWER used in a RICE FIELD: the strong MAN does the farm work.", r: "Nan: 'Nan, the strong man' (ダン)." },
+"父": { p: [["丿","slash"],["乂","crossed tool"]], m: "A FATHER holding crossed tools in his hands." },
+"母": { p: [["母","woman with breasts"]], m: "A WOMAN with two dots for nursing: a MOTHER." },
+"友": { p: [["ナ","hand"],["又","another hand"]], m: "One HAND meets ANOTHER HAND: a FRIEND.", r: "A friend says 'you!' (ユウ)." },
+"名": { p: [["夕","evening"],["口","mouth"]], m: "At EVENING it is dark, so you call out your NAME with your MOUTH." },
+"先": { p: [["牛","cow"],["儿","legs"]], m: "A COW on two LEGS runs AHEAD of the others, PREVIOUS to the herd." },
+"生": { p: [["生","sprout from earth"]], m: "A sprout pushing up from the ground: LIFE, BIRTH." },
+"学": { p: [["⺍","sparks"],["冖","cover"],["子","child"]], m: "A CHILD under a COVER with sparks of knowledge: time to STUDY.", r: "Gaku: 'gawk' at the book (ガク)." },
+"校": { p: [["木","tree"],["交","exchange"]], m: "Where TREES (wood desks) and people EXCHANGE knowledge: a SCHOOL." },
+"語": { p: [["言","say"],["吾","I"]], m: "What I SAY with my MOUTH: a LANGUAGE made of WORDS." },
+"国": { p: [["囗","border"],["玉","jewel"]], m: "A JEWEL protected inside a BORDER: a COUNTRY." },
+"円": { p: [["冂","frame"],["一","line"]], m: "A round coin in a FRAME: the YEN, a CIRCLE." },
+"百": { p: [["一","one"],["白","white"]], m: "ONE hundred WHITE hairs after a long life: a HUNDRED." },
+"千": { p: [["丿","slash"],["十","ten"]], m: "A slash through TEN: a THOUSAND." },
+"万": { p: [["一","one"],["勹","wrapped"]], m: "ONE line wraps a huge pile: TEN THOUSAND." },
+"年": { p: [["牛","cow"],["⼁","line"]], m: "A COW eating the harvest grain once a harvest: a YEAR." },
+"時": { p: [["日","sun"],["寺","temple"]], m: "The SUN above a TEMPLE: the temple bell tells the TIME, the HOUR." },
+"分": { p: [["八","divide"],["刀","sword"]], m: "A SWORD that DIVIDES a thing in two: a MINUTE, a PART, and when you split a problem you UNDERSTAND it." },
+"半": { p: [["丷","horns"],["二","two"],["丨","line"]], m: "A line cuts an ox's horns in two: HALF." },
+"午": { p: [["午","pestle"]], m: "A pestle standing straight at its peak: NOON." },
+"前": { p: [["丷","horns"],["一","one"],["月","moon"],["刂","knife"]], m: "A KNIFE cuts ahead of the MOON: the front, BEFORE." },
+"後": { p: [["彳","step"],["幺","thread"],["夊","dragging foot"]], m: "A STEP with a THREAD dragging behind the foot: AFTER, BEHIND." },
+"間": { p: [["門","gate"],["日","sun"]], m: "The SUN peeks through the middle of a GATE: the gap, an INTERVAL BETWEEN." },
+"週": { p: [["辶","walk"],["周","circuit"]], m: "WALKING one full CIRCUIT: a WEEK." },
+"毎": { p: [["𠂉","person"],["母","mother"]], m: "A MOTHER with a hairpin, doing her hair EVERY morning.", r: "'Mai' sounds like 'my': every day, my! (マイ)." },
+"今": { p: [["人","roof"],["ᄀ","hook"]], m: "A person under a roof right NOW, caught in the moment.", r: "Kon: 'cone', NOW (コン)." },
+"何": { p: [["亻","person"],["可","possible"]], m: "A PERSON asks: is it POSSIBLE? WHAT is it?" },
+"行": { p: [["彳","step"],["亍","stride"]], m: "Left step and right stride on a crossroads: GO." },
+"来": { p: [["木","tree"],["丷","two dots"]], m: "A TREE with two dots of fruit on its branches: the harvest COMES to us." },
+"見": { p: [["目","eye"],["儿","legs"]], m: "An EYE on LEGS goes to SEE.", r: "Ken: 'Ken, see that!' (ケン)." },
+"聞": { p: [["門","gate"],["耳","ear"]], m: "An EAR against a GATE to HEAR what is said, or to ASK." },
+"読": { p: [["言","say"],["売","sell"]], m: "SAY the words you SELL on the page as you READ." },
+"書": { p: [["聿","brush"],["日","sun"]], m: "A BRUSH in hand to WRITE every SUN-up." },
+"話": { p: [["言","say"],["舌","tongue"]], m: "SAY words with your TONGUE: TALK.", r: "Wa: 'wow', what a talk! (ワ)." },
+"言": { p: [["亠","lid"],["口","mouth"]], m: "Words rising from a MOUTH under a LID: SAY." },
+"食": { p: [["人","roof"],["良","good"]], m: "A lid over GOOD food: EAT.", r: "Shoku: 'show cook' (ショク)." },
+"飲": { p: [["食","eat"],["欠","yawn"]], m: "Open your mouth wide as in a YAWN to take FOOD in: DRINK." },
+"買": { p: [["罒","net"],["貝","shell money"]], m: "A NET catches SHELL money: spend it to BUY." },
+"出": { p: [["山","mountain"],["山","mountain"]], m: "One mountain stacked on another, as you climb out and EXIT." },
+"入": { p: [["入","entering"]], m: "A shape that points inward like a spear tip: ENTER." },
+"休": { p: [["亻","person"],["木","tree"]], m: "A PERSON leaning against a TREE is taking a REST.", r: "Q (kyū): it's your cue to rest." },
+"立": { p: [["立","person standing on ground"]], m: "A person standing firm on the ground with legs apart: STAND." },
+"会": { p: [["人","person"],["云","say"]], m: "A PERSON speaks (SAYS) to another: you MEET.", r: "Kai: 'Hi' when we meet (カイ)." },
+"社": { p: [["礻","altar"],["土","earth"]], m: "An ALTAR on the EARTH: a SHRINE. Where people gather to work: a COMPANY.", r: "Sha: 'shah' at a company (シャ)." },
+"長": { p: [["長","long hair"]], m: "A chief with long flowing hair: LONG, a CHIEF." },
+"店": { p: [["广","building"],["占","occupy"]], m: "A BUILDING where goods are laid out: a SHOP." },
+"駅": { p: [["馬","horse"],["尺","measure"]], m: "A HORSE rests at the relay post: a STATION." },
+"道": { p: [["辶","walk"],["首","head"]], m: "Use your HEAD as you WALK: the ROAD, the WAY." },
+"車": { p: [["車","cart"]], m: "A CART seen from above with an axle through the middle: a CAR, a VEHICLE.", r: "Sha: 'shah, nice car' (シャ)." },
+"電": { p: [["雨","rain"],["申","lightning"]], m: "RAIN clouds with a bolt of LIGHTNING: ELECTRICITY." },
+"高": { p: [["亠","lid"],["冋","frame"],["口","box"]], m: "A TALL tower with a roof and a window: HIGH, and EXPENSIVE too." },
+"安": { p: [["宀","roof"],["女","woman"]], m: "A WOMAN under a ROOF is safe: PEACEFUL, and CHEAP when she shops wisely." },
+"新": { p: [["立","stand"],["木","tree"],["斤","axe"]], m: "Stand beside a TREE with an AXE: fresh cut wood, NEW." },
+"古": { p: [["十","ten"],["口","mouth"]], m: "TEN MOUTHS have told the story, so it must be OLD." },
+"白": { p: [["白","sun with a ray"]], m: "A sun with a bright ray on top: WHITE light." }
+};
+
+// Story lessons (written for this app). Skit lines: [castId, Japanese with [漢字|かんじ] furigana, English]
+// check = [question, right answer, wrong1, wrong2]; the right answer is first, the app shuffles.
+const CAST = {
+  mia: { name: "ミア", en: "Mia", about: "An exchange student from abroad who has just arrived in Japan for a year. Curious, cheerful, always asking questions.", voice: { pitch: 1.25 } },
+  sakura: { name: "さくら", en: "Sakura", about: "Mia's host mother. Warm and patient, she loves cooking and speaks slowly and clearly.", voice: { pitch: 1.05 } },
+  ren: { name: "れん", en: "Ren", about: "Mia's classmate. Friendly, a little shy, and the first friend she makes at school.", voice: { pitch: 0.85 } },
+  tanaka: { name: "たなかさん", en: "Mr. Tanaka", about: "The owner of the small shop and cafe near Mia's new home. Cheerful and chatty with every customer.", voice: { pitch: 0.8, rate: 0.95 } }
+};
+const STORY = [
+{ id: "s01", lv: 5, t: "1 · はじめまして", en: "Nice to meet you", goal: "Introduce yourself when you meet someone",
+  skit: [
+    ["sakura", "ミアさんですか。", "Are you Mia?"],
+    ["mia", "はい、ミアです。はじめまして。", "Yes, I'm Mia. Nice to meet you."],
+    ["sakura", "はじめまして。さくらです。[日本|にほん]へ ようこそ。", "Nice to meet you. I'm Sakura. Welcome to Japan."],
+    ["mia", "[今日|きょう]から おせわに なります。どうぞ よろしく おねがいします。", "I'll be in your care from today. Please treat me well."],
+    ["sakura", "こちらこそ、よろしく おねがいします。", "Likewise, please treat me well too."]
+  ],
+  key: ["はじめまして。ミアです。どうぞ よろしく おねがいします。", "Nice to meet you. I'm Mia. Please treat me well.", "Say it the first time you meet anyone. はじめまして opens the conversation, then your name, then よろしく おねがいします to close it."],
+  grammar: `<p>The basic sentence is <b>A は B です</b>: "A is B". For your name, drop は when it is obvious: <span class="jp">ミアです。</span></p>
+<p class="jp big-ex">[私|わたし]は ミアです。 / ミアです。</p>
+<p>Add <b>か</b> at the end to make a question: <span class="jp">ミアさんですか。</span> "Are you Mia?" Answer with <span class="jp">はい</span> (yes) or <span class="jp">いいえ</span> (no).</p>
+<p>Use <b>さん</b> after other people's names, never after your own: <span class="jp">さくらさん</span> yes, <span class="jp">ミアさんです</span> (about yourself) no.</p>`,
+  sound: `<p>です ends with a nearly silent u: it sounds like "des". The same happens in ます ("mas"). Also keep the long vowel in <span class="jp">おねがい</span>: "o-ne-ga-ii", hold the い for two beats.</p>`,
+  culture: `<p>Japanese people often bow slightly when they introduce themselves instead of shaking hands. よろしく おねがいします has no exact English translation: it means roughly "I hope for a good relationship with you".</p>`,
+  words: [["はじめまして", "nice to meet you"], ["[私|わたし]", "I, me"], ["[今日|きょう]", "today"], ["[日本|にほん]", "Japan"], ["よろしく おねがいします", "please treat me well"], ["ようこそ", "welcome"]],
+  check: [
+    ["What does Mia say to Sakura when they first meet?", "はじめまして。", "さようなら。", "いただきます。"],
+    ["How do you ask 'Are you Mia?'", "ミアさんですか。", "ミアさんです。", "ミアさんも。"],
+    ["Which is correct about your own name?", "ミアです。", "ミアさんです。", "ミアさんですか。"]
+  ] },
+{ id: "s02", lv: 5, t: "2 · ～から きました", en: "I came from ...", goal: "Say where you are from and what you are",
+  skit: [
+    ["ren", "はじめまして。れんです。", "Nice to meet you. I'm Ren."],
+    ["mia", "はじめまして。ミアです。アメリカから きました。", "Nice to meet you. I'm Mia. I came from America."],
+    ["ren", "[学生|がくせい]ですか。", "Are you a student?"],
+    ["mia", "はい、[学生|がくせい]です。れんさんも [学生|がくせい]ですか。", "Yes, I'm a student. Are you a student too?"],
+    ["ren", "はい、わたしも [学生|がくせい]です。[友|とも]だちに なりましょう。", "Yes, I'm a student too. Let's be friends."],
+    ["mia", "はい！ うれしいです。", "Yes! I'm happy."]
+  ],
+  key: ["アメリカから きました。", "I came from America.", "Use 〔place〕から きました to say your country or town. It answers 'Where are you from?' naturally."],
+  grammar: `<p><b>から</b> marks the starting point, and <b>きました</b> is the past of きます (come): "came from".</p>
+<p class="jp big-ex">アメリカから きました。<br>[学校|がっこう]から [来|き]ました。</p>
+<p><b>も</b> means "too" and replaces は: <span class="jp">れんさんも [学生|がくせい]ですか。</span> "Is Ren a student too?"</p>
+<p>The answer to a yes/no question is はい or いいえ, then the sentence: <span class="jp">はい、[学生|がくせい]です。</span></p>`,
+  sound: `<p>Say <span class="jp">アメリカ</span> with an even rhythm, each of the four kana one beat. Japanese has no strong stress: do not hit the "me" hard like English "a-MER-i-ca".</p>`,
+  culture: `<p>In class, the first thing students share is their name and where they are from. Offering a friendly <span class="jp">[友|とも]だちに なりましょう</span> ("let's be friends") is quite direct, but it is common among younger people.</p>`,
+  words: [["[学生|がくせい]", "student"], ["[学校|がっこう]", "school"], ["[友|とも]だち", "friend"], ["から", "from"], ["きました", "came"], ["うれしい", "happy, glad"]],
+  check: [
+    ["Where did Mia come from?", "America", "Japan", "School"],
+    ["What does ～も mean in れんさんも [学生|がくせい]ですか?", "too, also", "only", "from"],
+    ["What does アメリカから きました mean?", "I came from America.", "I will go to America.", "I like America."]
+  ] },
+{ id: "s03", lv: 5, t: "3 · ～は どこですか", en: "Where is ...?", goal: "Ask where a place is and understand the answer",
+  skit: [
+    ["mia", "すみません。[駅|えき]は どこですか。", "Excuse me. Where is the station?"],
+    ["tanaka", "[駅|えき]ですか。あそこです。", "The station? It's over there."],
+    ["tanaka", "あの [赤|あか]い [店|みせ]の [前|まえ]です。", "It's in front of that red shop."],
+    ["mia", "[遠|とお]いですか。", "Is it far?"],
+    ["tanaka", "いいえ、[近|ちか]いですよ。", "No, it's near."],
+    ["mia", "ありがとうございます。", "Thank you."]
+  ],
+  key: ["すみません。[駅|えき]は どこですか。", "Excuse me. Where is the station?", "Start with すみません to get attention, then place は どこですか. You can swap in トイレ, [銀行|ぎんこう], コンビニ..."],
+  grammar: `<p><b>〔place〕は どこですか</b> asks "where is ...?". The answer uses the pointing words:</p>
+<table class="vt"><tr><th>near me</th><th>near you</th><th>far from both</th></tr><tr><td class="jp">ここ</td><td class="jp">そこ</td><td class="jp">あそこ</td></tr></table>
+<p class="jp big-ex">トイレは あそこです。</p>
+<p>Use <b>の</b> to link nouns: <span class="jp">[店|みせ]の [前|まえ]</span> "the front of the shop". Add [前|まえ] (front), [後|うし]ろ (behind) or [隣|となり] (next to) after the noun.</p>
+<p>Ending a sentence with <b>よ</b> ("it's near, you know") adds friendly emphasis.</p>`,
+  sound: `<p>A question ends with a slight rise: <span class="jp">どこですか↗</span>. The か itself carries the question, so the rise is gentle. A statement like <span class="jp">あそこです↘</span> falls.</p>`,
+  culture: `<p>Japanese addresses rarely use street names, so people give directions with landmarks, like "in front of the red shop". Shop owners are usually happy to help, and some will walk you partway.</p>`,
+  words: [["[駅|えき]", "station"], ["[店|みせ]", "shop"], ["[前|まえ]", "front, before"], ["[近|ちか]い", "near"], ["[遠|とお]い", "far"], ["どこ", "where"], ["すみません", "excuse me"]],
+  check: [
+    ["Where is the station, according to Mr. Tanaka?", "In front of the red shop", "Behind the red shop", "Next to the school"],
+    ["What does どこですか ask?", "Where is it?", "How much is it?", "What time is it?"],
+    ["Is the station far?", "No, it is near", "Yes, it is far", "Nobody knows"]
+  ] },
+{ id: "s04", lv: 5, t: "4 · いくらですか", en: "How much is it?", goal: "Ask a price, count items, and pay",
+  skit: [
+    ["mia", "すみません。この ノートは いくらですか。", "Excuse me. How much is this notebook?"],
+    ["tanaka", "[百五十円|ひゃくごじゅうえん]です。", "It's 150 yen."],
+    ["mia", "じゃあ、これを ふたつ ください。", "Then please give me two of these."],
+    ["tanaka", "はい。ふたつで [三百円|さんびゃくえん]です。", "Sure. Two is 300 yen."],
+    ["mia", "[千円|せんえん]で おねがいします。", "Here is 1,000 yen."],
+    ["tanaka", "[七百円|ななひゃくえん]の おつりです。ありがとうございます。", "Your change is 700 yen. Thank you."]
+  ],
+  key: ["これは いくらですか。", "How much is this?", "Point at an item and ask. Add これを ください when you decide to buy."],
+  grammar: `<p><b>いくらですか</b> asks the price. The answer is a number plus <b>[円|えん]</b> (yen). Use <b>この/その/あの + noun</b> to point at a thing: <span class="jp">この ノートは いくらですか。</span></p>
+<p><b>〔thing〕を ください</b> means "please give me ...". Small counts for things use native numbers:</p>
+<p class="jp big-ex">ひとつ ふたつ みっつ よっつ いつつ</p>
+<p>Particle <b>で</b> after an amount means "for / in total": <span class="jp">ふたつで [三百円|さんびゃくえん]</span> "300 yen for two".</p>`,
+  sound: `<p>Hundreds change sound: <span class="jp">ひゃく</span> 100, <span class="jp">にひゃく</span> 200, <span class="jp">さん<b>びゃ</b>く</span> 300, <span class="jp">よんひゃく</span> 400, <span class="jp">ろっ<b>ぴゃ</b>く</span> 600, <span class="jp">はっ<b>ぴゃ</b>く</span> 800. The small っ pauses the voice for one beat.</p>`,
+  culture: `<p>Prices are fixed in Japan and haggling is not done. There is no tipping. Shops often put your money and change on a small tray, and you take the change with both hands as a polite gesture.</p>`,
+  words: [["いくら", "how much"], ["[円|えん]", "yen"], ["[百|ひゃく]", "hundred"], ["[千|せん]", "thousand"], ["ノート", "notebook"], ["おつり", "change (money back)"], ["ふたつ", "two (things)"]],
+  check: [
+    ["How much do the two notebooks cost in total?", "300 yen", "150 yen", "700 yen"],
+    ["What does これを ください mean?", "Please give me this.", "How much is this?", "Where is this?"],
+    ["Mia pays 1,000 yen. How much is the change?", "700 yen", "300 yen", "850 yen"]
+  ] },
+{ id: "s05", lv: 5, t: "5 · いただきます", en: "Let's eat (thanks for the food)", goal: "Order food and drink and say the meal phrases",
+  skit: [
+    ["tanaka", "いらっしゃいませ。ごちゅうもんは？", "Welcome. What would you like to order?"],
+    ["mia", "[私|わたし]は カレーを おねがいします。", "I'd like the curry, please."],
+    ["sakura", "[私|わたし]は [魚|さかな]を おねがいします。", "I'd like the fish, please."],
+    ["tanaka", "はい。[飲|の]みものは？", "Certainly. And to drink?"],
+    ["mia", "[水|みず]を ください。", "Water, please."],
+    ["tanaka", "おまたせしました。どうぞ。", "Sorry to keep you waiting. Here you are."],
+    ["mia", "わあ、おいしそう！ いただきます。", "Wow, it looks delicious! Let's eat."]
+  ],
+  key: ["いただきます。", "Thank you for the meal (said before eating).", "Say it quietly before the first bite. Afterwards, say ごちそうさまでした."],
+  grammar: `<p><b>〔food〕を おねがいします</b> is a polite way to order, a little softer than ください. The particle <b>を</b> marks what you order or eat.</p>
+<p class="jp big-ex">ラーメンを おねがいします。<br>[水|みず]を ください。</p>
+<p>Add <b>は</b> to compare or change topic: <span class="jp">[私|わたし]は カレー</span> ("as for me, curry"), then your friend says their own order the same way.</p>
+<p><b>おいしそう</b> means "it looks tasty". Say <b>おいしい</b> after you taste it.</p>`,
+  sound: `<p>The ます in <span class="jp">いただきます</span> is said "mas", with the u almost silent. The vowels stay clean: "i-ta-da-ki-mas". Keep the same rhythm for each kana.</p>`,
+  culture: `<p>いただきます is said before every meal, even at home, and ごちそうさまでした after it. It thanks the cook and everyone who made the food possible. Many restaurants serve free water or tea in cups, and a hand towel (おしぼり) before the meal.</p>`,
+  words: [["[水|みず]", "water"], ["[魚|さかな]", "fish"], ["[飲|の]みもの", "drink"], ["カレー", "curry"], ["おいしい", "delicious"], ["いらっしゃいませ", "welcome (said by staff)"], ["ごちそうさま", "thanks for the meal"]],
+  check: [
+    ["What does Mia say before she eats?", "いただきます。", "ごちそうさまでした。", "いらっしゃいませ。"],
+    ["What does Mia order to drink?", "Water", "Tea", "Coffee"],
+    ["What does おいしそう mean?", "It looks delicious.", "It was delicious.", "I am full."]
+  ] },
+{ id: "s06", lv: 5, t: "6 · [何時|なんじ]ですか", en: "What time is it?", goal: "Ask and tell the time and the school schedule",
+  skit: [
+    ["mia", "れんさん、いま [何時|なんじ]ですか。", "Ren, what time is it now?"],
+    ["ren", "[八時|はちじ][半|はん]です。", "It's half past eight."],
+    ["mia", "じゅぎょうは [何時|なんじ]からですか。", "What time do classes start?"],
+    ["ren", "[九時|くじ]からです。", "They start at nine."],
+    ["mia", "[学校|がっこう]は [何時|なんじ]までですか。", "What time is school until?"],
+    ["ren", "[三時|さんじ]までです。[十二時|じゅうにじ]に ひるごはんですよ。", "It's until three. Lunch is at twelve."]
+  ],
+  key: ["いま [何時|なんじ]ですか。", "What time is it now?", "A useful everyday question. Answer with number + じ, and add はん for half past."],
+  grammar: `<p>Time is number + <b>[時|じ]</b> (o'clock) and number + <b>[分|ふん/ぷん]</b> (minutes). <b>[半|はん]</b> means half past.</p>
+<p class="jp big-ex">[八時|はちじ][半|はん] / [九時|くじ] / [三時|さんじ]</p>
+<p><b>から</b> = from/starting at, <b>まで</b> = until. Put <b>に</b> after an exact time for an event: <span class="jp">[十二時|じゅうにじ]に ひるごはん</span> "lunch at 12".</p>
+<p>You can end a short sentence with <b>です</b> after a time: <span class="jp">[九時|くじ]からです。</span></p>`,
+  sound: `<p>Three hours are irregular: <span class="jp">[四時|よじ]</span> (not よんじ), <span class="jp">[七時|しちじ]</span> and <span class="jp">[九時|くじ]</span> (not きゅうじ). Learn these three first.</p>`,
+  culture: `<p>Japanese schools start early, usually between 8:30 and 9, and students often clean their own classroom before they go home. Train and bus timetables are accurate to the minute, so people use the exact time often.</p>`,
+  words: [["[何時|なんじ]", "what time"], ["[半|はん]", "half"], ["[時|じ]", "o'clock"], ["から", "from"], ["まで", "until"], ["じゅぎょう", "class, lesson"], ["ひるごはん", "lunch"]],
+  check: [
+    ["What time do classes start?", "9:00", "8:30", "3:00"],
+    ["What time is lunch?", "12:00", "9:00", "3:00"],
+    ["How do you say 4 o'clock?", "よじ", "よんじ", "しじ"]
+  ] },
+{ id: "s07", lv: 5, t: "7 · ～が [好|す]きです", en: "I like ...", goal: "Say what you like and do not like",
+  skit: [
+    ["sakura", "ミアさんは なにが [好|す]きですか。", "Mia, what do you like?"],
+    ["mia", "[日本|にほん]の りょうりが [好|す]きです。すしが [大好|だいす]きです。", "I like Japanese food. I love sushi."],
+    ["sakura", "いいですね。[納豆|なっとう]は どうですか。", "Nice. How about natto?"],
+    ["mia", "うーん、ちょっと…。", "Hmm, a little... (not so much)"],
+    ["sakura", "ふふ。[私|わたし]も あまり [好|す]きじゃ ありません。", "Ha ha. I don't like it very much either."],
+    ["mia", "[本当|ほんとう]ですか。よかった！", "Really? That's a relief!"]
+  ],
+  key: ["すしが [好|す]きです。", "I like sushi.", "Use 〔thing〕が すきです for likes. Make it stronger with だいすき, or use じゃ ありません for dislikes."],
+  grammar: `<p>The thing you like takes <b>が</b>, not を: <span class="jp">すしが [好|す]きです。</span> <b>[好|す]き</b> behaves like a な-adjective, so the negative is <b>[好|す]きじゃ ありません</b>.</p>
+<table class="vt"><tr><th>level</th><th>phrase</th></tr><tr><td>very much</td><td class="jp">[大好|だいす]きです</td></tr><tr><td>like</td><td class="jp">[好|す]きです</td></tr><tr><td>not much</td><td class="jp">あまり [好|す]きじゃ ありません</td></tr></table>
+<p>Ask with <b>なにが</b>: <span class="jp">なにが [好|す]きですか。</span> "What do you like?"</p>`,
+  sound: `<p>In <span class="jp">すき</span> and <span class="jp">すし</span> the first vowel is almost silent: "ski" and "shi". A hesitating <span class="jp">うーん</span> with a long, falling sound is a natural way to say "not really" without being rude.</p>`,
+  culture: `<p>Many Japanese people avoid saying "no" or "I hate it" directly. <span class="jp">ちょっと…</span> trailing off is a polite way to say "that is hard for me". Natto, sticky fermented soybeans, is loved by some and disliked by many, including Japanese people.</p>`,
+  words: [["[好|す]き", "like (na-adj)"], ["[大好|だいす]き", "love, like a lot"], ["[納豆|なっとう]", "natto (fermented soybeans)"], ["すし", "sushi"], ["[本当|ほんとう]", "really, true"], ["あまり", "not very (with negative)"], ["ちょっと", "a little"]],
+  check: [
+    ["What does Mia love?", "Sushi", "Natto", "Curry"],
+    ["How do you say 'I don't like natto very much'?", "[納豆|なっとう]は あまり [好|す]きじゃ ありません。", "[納豆|なっとう]が [好|す]きです。", "[納豆|なっとう]を [好|す]きです。"],
+    ["Which particle goes with すき?", "が", "を", "に"]
+  ] },
+{ id: "s08", lv: 5, t: "8 · ～ても いいですか", en: "May I ...?", goal: "Ask for permission",
+  skit: [
+    ["mia", "すみません。[写真|しゃしん]を とっても いいですか。", "Excuse me. May I take a photo?"],
+    ["tanaka", "はい、どうぞ。", "Yes, go ahead."],
+    ["mia", "ここで [食|た]べても いいですか。", "May I eat here?"],
+    ["tanaka", "ごめんなさい、ここは ちょっと…。あそこで [食|た]べて ください。", "Sorry, here is a bit... Please eat over there."],
+    ["ren", "ミアさん、このペンを [使|つか]っても いいですか。", "Mia, may I use this pen?"],
+    ["mia", "はい、いいですよ。どうぞ。", "Yes, that's fine. Go ahead."]
+  ],
+  key: ["[写真|しゃしん]を とっても いいですか。", "May I take a photo?", "Say it before taking a picture, using a seat, or borrowing something. It is polite and friendly."],
+  grammar: `<p><b>て-form + も いいですか</b> = "is it OK if I ...?"</p>
+<p class="jp big-ex">とる → とっても いいですか<br>[食|た]べる → [食|た]べても いいですか<br>[使|つか]う → [使|つか]っても いいですか</p>
+<p>Answers: <span class="jp">はい、どうぞ。</span> (yes, go ahead), <span class="jp">いいですよ。</span> (fine). For "no", Japanese people soften it: <span class="jp">すみません、ちょっと…</span> or <span class="jp">すみません、だめです。</span> and then offer an alternative: <span class="jp">[食|た]べて ください。</span></p>`,
+  sound: `<p>Hold the small っ in <span class="jp">とっても</span> and <span class="jp">[使|つか]っても</span>: pause for one beat before the も. Without the pause it sounds like とても ("very"), a different word.</p>`,
+  culture: `<p>Photos are not allowed in many shrines, museums and small shops, so ask first. Many small shops let you eat only at a table or eating corner, so it is polite to ask before you eat inside, which is why Mr. Tanaka sends Mia to a better spot.</p>`,
+  words: [["[写真|しゃしん]", "photo"], ["[食|た]べる", "to eat"], ["[使|つか]う", "to use"], ["とる", "to take (a photo)"], ["どうぞ", "please, go ahead"], ["ごめんなさい", "I'm sorry"], ["だめ", "not allowed, no good"]],
+  check: [
+    ["What does ～ても いいですか express?", "Asking permission", "A wish", "A command"],
+    ["Where does Mr. Tanaka tell Mia to eat?", "Over there", "Here", "At home"],
+    ["Which means 'Please go ahead'?", "どうぞ", "だめ", "ごめんなさい"]
+  ] },
+{ id: "s09", lv: 5, t: "9 · いっしょに ～ませんか", en: "Won't you ... with me?", goal: "Invite someone and accept or decline politely",
+  skit: [
+    ["ren", "ミアさん、[今度|こんど]の [土曜日|どようび]、ひまですか。", "Mia, are you free this Saturday?"],
+    ["mia", "はい、ひまです。", "Yes, I'm free."],
+    ["ren", "[一緒|いっしょ]に えいがを [見|み]ませんか。", "Won't you watch a movie with me?"],
+    ["mia", "いいですね。[行|い]きましょう！", "That sounds good. Let's go!"],
+    ["ren", "じゃあ、[三時|さんじ]に [駅|えき]で [会|あ]いましょう。", "Then let's meet at the station at three."],
+    ["mia", "はい。たのしみです。", "Yes. I'm looking forward to it."]
+  ],
+  key: ["[一緒|いっしょ]に えいがを [見|み]ませんか。", "Won't you watch a movie with me?", "The negative question ～ませんか is a gentle invitation. Accept with いいですね, decline with すみません、ちょっと…"],
+  grammar: `<p>Verb <b>ます-stem + ませんか</b> invites: "won't you ...?". The reply <b>ましょう</b> means "let's".</p>
+<p class="jp big-ex">[見|み]ませんか。→ [見|み]ましょう。<br>[行|い]きませんか。→ [行|い]きましょう。</p>
+<p>Use <b>に</b> with a time or day and <b>で</b> with the place where an action happens: <span class="jp">[三時|さんじ]に [駅|えき]で [会|あ]います。</span> "We meet at 3 at the station."</p>
+<p>To decline: <span class="jp">すみません、その[日|ひ]は ちょっと…。</span> ("sorry, that day is a bit hard"), then suggest another time.</p>`,
+  sound: `<p>For the invitation <span class="jp">[見|み]ませんか↗</span>, raise the pitch gently on か. The sentence <span class="jp">[見|み]ましょう↘</span> falls at the end, which sounds confident and warm.</p>`,
+  culture: `<p>Japanese people often reply to an invitation with <span class="jp">ちょっと…</span> instead of "no". If you hear it, take it as a polite no, and do not ask for the reason.</p>`,
+  words: [["[今度|こんど]", "this coming, next time"], ["[土曜日|どようび]", "Saturday"], ["ひま", "free (time)"], ["[一緒|いっしょ]に", "together"], ["えいが", "movie"], ["[会|あ]う", "to meet"], ["たのしみ", "looking forward to it"]],
+  check: [
+    ["What is Ren inviting Mia to do?", "Watch a movie", "Have lunch", "Study"],
+    ["What does ～ましょう mean?", "Let's ...", "Don't ...", "Did you ...?"],
+    ["Where will they meet?", "At the station at three", "At school at nine", "At the cafe at noon"]
+  ] },
+{ id: "s10", lv: 5, t: "10 · たのしかったです", en: "It was fun", goal: "Talk about a trip in the past tense",
+  skit: [
+    ["sakura", "ミアさん、[昨日|きのう]は どうでしたか。", "Mia, how was yesterday?"],
+    ["mia", "[京都|きょうと]へ [行|い]きました。とても たのしかったです。", "I went to Kyoto. It was very fun."],
+    ["sakura", "[何|なに]を しましたか。", "What did you do?"],
+    ["mia", "おてらを [見|み]ました。そして、おいしい ケーキを [食|た]べました。", "I saw a temple. And I ate a delicious cake."],
+    ["sakura", "[天気|てんき]は よかったですか。", "Was the weather good?"],
+    ["mia", "いいえ、[雨|あめ]でした。でも、たのしかったです。", "No, it was rainy. But it was fun."]
+  ],
+  key: ["とても たのしかったです。", "It was very fun.", "Add this after any trip or event to say how it was."],
+  grammar: `<p>Past tense in polite Japanese:</p>
+<table class="vt"><tr><th></th><th>present</th><th>past</th></tr><tr><td>verb</td><td class="jp">[食|た]べます</td><td class="jp">[食|た]べました / [食|た]べませんでした</td></tr><tr><td>noun</td><td class="jp">[雨|あめ]です</td><td class="jp">[雨|あめ]でした</td></tr><tr><td>い-adj</td><td class="jp">たのしいです</td><td class="jp">たのしかったです</td></tr></table>
+<p>い-adjective: drop い and add かったです (<span class="jp">たのしい → たのしかったです</span>). <b>いい</b> is irregular: <span class="jp">よかったです</span>.</p>
+<p>Use <b>へ</b> (said "e") for the place you go to: <span class="jp">[京都|きょうと]へ [行|い]きました。</span> Connect events with <b>そして</b> (and then) and <b>でも</b> (but).</p>`,
+  sound: `<p>In <span class="jp">たのしかった</span> the small っ before た makes a short stop: "ta-no-shi-kat-ta". Also, the final しました/でした end with a nearly silent u: "deshta".</p>`,
+  culture: `<p>Kyoto was the capital of Japan for over a thousand years and has thousands of temples and shrines. Rain is common in June, called つゆ, the rainy season, but many visitors say temples look especially beautiful in the rain.</p>`,
+  words: [["[昨日|きのう]", "yesterday"], ["[京都|きょうと]", "Kyoto"], ["[天気|てんき]", "weather"], ["[雨|あめ]", "rain"], ["たのしい", "fun, enjoyable"], ["でも", "but"], ["そして", "and then, also"]],
+  check: [
+    ["How was Mia's trip?", "Very fun", "Boring", "Tiring"],
+    ["What was the weather like?", "Rainy", "Sunny", "Snowy"],
+    ["What is the past of たのしいです?", "たのしかったです", "たのしいでした", "たのしくました"]
+  ] },
+{ id: "s11", lv: 5, t: "11 · [頭|あたま]が いたいです", en: "I have a headache", goal: "Say what hurts and ask to rest",
+  skit: [
+    ["sakura", "ミアさん、[顔|かお]が [赤|あか]いですよ。だいじょうぶですか。", "Mia, your face is red. Are you all right?"],
+    ["mia", "[頭|あたま]が いたいです。それに、[熱|ねつ]が あります。", "My head hurts. Also, I have a fever."],
+    ["sakura", "[大変|たいへん]！ [今日|きょう]は [学校|がっこう]を [休|やす]んで ください。", "Oh no! Please rest from school today."],
+    ["sakura", "くすりを [飲|の]みましょう。", "Let's take some medicine."],
+    ["mia", "すみません。[学校|がっこう]に [電話|でんわ]して いただけませんか。", "I'm sorry. Could you please call the school for me?"],
+    ["sakura", "だいじょうぶです。ゆっくり [休|やす]んで ください。", "It's fine. Please rest well."]
+  ],
+  key: ["[頭|あたま]が いたいです。", "I have a headache. (My head hurts.)", "Replace 頭 with おなか, のど, [歯|は]... to say what hurts."],
+  grammar: `<p><b>〔body part〕が いたいです</b> says what hurts: <span class="jp">おなかが いたいです。</span> (stomach) <span class="jp">のどが いたいです。</span> (throat)</p>
+<p><b>て-form + ください</b> asks politely for an action: <span class="jp">[休|やす]んで ください。</span> "Please rest." <span class="jp">[水|みず]を [飲|の]んで ください。</span></p>
+<p><b>が あります</b> says something exists or you have it: <span class="jp">[熱|ねつ]が あります。</span> "I have a fever."</p>`,
+  sound: `<p>Tone changes the meaning of だいじょうぶ. <span class="jp">だいじょうぶ↗</span> asks "are you OK?", and <span class="jp">だいじょうぶ↘</span> answers "I'm OK" or "it's fine".</p>`,
+  culture: `<p>If you are sick, Japanese people call the school or work before the morning starts, then rest at home. Wearing a face mask when you have a cold is common, to avoid spreading it. In an emergency call <b>119</b> for an ambulance.</p>`,
+  words: [["[頭|あたま]", "head"], ["[顔|かお]", "face"], ["[熱|ねつ]", "fever"], ["くすり", "medicine"], ["[休|やす]む", "to rest, to be absent"], ["[電話|でんわ]", "telephone, phone call"], ["だいじょうぶ", "all right, OK"]],
+  check: [
+    ["What hurts for Mia?", "Her head", "Her stomach", "Her throat"],
+    ["What does Sakura ask Mia to do?", "Rest from school", "Go to school", "Cook dinner"],
+    ["Which means 'I have a fever'?", "[熱|ねつ]が あります。", "[熱|ねつ]を [食|た]べます。", "[熱|ねつ]へ [行|い]きます。"]
+  ] },
+{ id: "s12", lv: 5, t: "12 · おせわに なりました", en: "Thank you for taking care of me", goal: "Say thanks and goodbye after a stay",
+  skit: [
+    ["mia", "さくらさん、[本当|ほんとう]に ありがとうございました。", "Sakura, thank you very much, truly."],
+    ["sakura", "こちらこそ。また [来|き]て ください。", "Thank you too. Please come again."],
+    ["ren", "ミアさん、また [会|あ]いましょう。", "Mia, let's meet again."],
+    ["mia", "はい、ぜひ！ みなさん、おせわに なりました。", "Yes, definitely! Everyone, thank you for looking after me."],
+    ["tanaka", "[気|き]を つけて ください。さようなら。", "Take care. Goodbye."],
+    ["mia", "[日本|にほん]が [大好|だいす]きです。また [来|き]ます！", "I love Japan. I'll come back!"]
+  ],
+  key: ["おせわに なりました。", "Thank you for taking care of me (looking back on a stay).", "Said when you leave someone who helped or hosted you. Pair it with ありがとうございました."],
+  grammar: `<p><b>ありがとうございます</b> is "thank you" now. <b>ありがとうございました</b> (past) thanks for something that is finished, such as a stay or a meal at the end.</p>
+<p>Same idea: <span class="jp">おせわに なります</span> (I am in your care) at the start, <span class="jp">おせわに なりました</span> (I was in your care) at the end.</p>
+<p><b>また + ましょう / ます</b> makes the plan to meet again: <span class="jp">また [会|あ]いましょう。</span> "Let's meet again." <span class="jp">また [来|き]ます。</span> "I'll come again."</p>
+<p><b>て-form + ください</b> is also used as a warm request: <span class="jp">[気|き]を つけて ください。</span> "Please take care."</p>`,
+  sound: `<p>The long vowel in <span class="jp">ありがとう</span> is "a-ri-ga-tō": hold the とう as one long ō for two beats, not two separate sounds. The ご of <span class="jp">ございました</span> stays clear: "go-za-i-ma-shi-ta".</p>`,
+  culture: `<p>Close friends say <span class="jp">じゃあ、またね</span>, but <span class="jp">さようなら</span> is formal and used when you will not meet for a long time. Hosts often give small gifts (おみやげ) when you leave, and guests bow to say thanks. <span class="jp">おせわに なりました</span> is a perfect last line for your host family.</p>`,
+  words: [["[本当|ほんとう]に", "really, truly"], ["また", "again"], ["[気|き]を つけて", "take care"], ["ぜひ", "by all means"], ["みなさん", "everyone"], ["さようなら", "goodbye"], ["おせわに なりました", "thank you for your care"]],
+  check: [
+    ["What does Mia say to thank her host family at the end of her stay?", "おせわに なりました。", "はじめまして。", "いただきます。"],
+    ["What does また [会|あ]いましょう mean?", "Let's meet again.", "I met you before.", "Goodbye forever."],
+    ["Which phrase thanks for something already finished?", "ありがとうございました", "ありがとうございます", "よろしくおねがいします"]
+  ] }
+];
+
+// Sound-contrast pairs and look-alike kana rules (written for this app)
+// SOUND_PAIRS: [type, wordA, wordB, meaningA, meaningB]; type is "tsu" | "long" | "n" | "other"
+const SOUND_PAIRS = [
+["tsu", "きて", "きって", "come (te-form)", "stamp"],
+["tsu", "おと", "おっと", "sound", "husband"],
+["tsu", "さか", "さっか", "slope", "writer"],
+["tsu", "かた", "かった", "shoulder", "won / bought"],
+["tsu", "ぶか", "ぶっか", "subordinate", "prices"],
+["tsu", "いた", "いった", "was there", "went"],
+["tsu", "まち", "まっち", "town", "match"],
+["tsu", "もと", "もっと", "origin", "more"],
+["tsu", "かさい", "かっさい", "fire (disaster)", "applause"],
+["tsu", "いたい", "いったい", "painful", "what on earth"],
+["tsu", "はた", "はった", "flag", "stuck on"],
+["tsu", "さき", "さっき", "ahead / tip", "a moment ago"],
+["tsu", "きた", "きった", "came", "cut"],
+["long", "おばさん", "おばあさん", "aunt", "grandmother"],
+["long", "おじさん", "おじいさん", "uncle", "grandfather"],
+["long", "ここ", "こうこう", "here", "high school"],
+["long", "ゆき", "ゆうき", "snow", "courage"],
+["long", "ビル", "ビール", "building", "beer"],
+["long", "とり", "とおり", "bird", "street"],
+["long", "いえ", "いいえ", "house", "no"],
+["long", "くき", "くうき", "stem", "air"],
+["long", "とい", "とおい", "question", "far"],
+["long", "おい", "おおい", "hey / nephew", "many"],
+["long", "へや", "へいや", "room", "plain (flatland)"],
+["n", "かき", "かんき", "persimmon", "ventilation"],
+["n", "きし", "きんし", "shore", "prohibition"],
+["n", "げき", "げんき", "drama", "healthy / energetic"],
+["n", "かじ", "かんじ", "housework", "kanji"],
+["n", "ぎこう", "ぎんこう", "technique", "bank"],
+["n", "こや", "こんや", "hut", "tonight"],
+["n", "かこう", "かんこう", "processing", "sightseeing"],
+["n", "じかい", "じかん", "next time", "time / hours"],
+["other", "びょういん", "びよういん", "hospital", "beauty salon"],
+["other", "ひょう", "ひよう", "chart / table", "cost"],
+["other", "ひゃく", "ひやく", "hundred", "leap / jump"],
+["other", "きゃく", "きやく", "guest", "rules / agreement"],
+["other", "てんき", "でんき", "weather", "electricity"],
+["other", "かぎ", "かき", "key", "persimmon"],
+["other", "つき", "すき", "moon", "like"],
+["other", "ふく", "ふぐ", "clothes", "pufferfish"],
+["other", "しょうかい", "しゅうかい", "introduction", "meeting / assembly"],
+["other", "いす", "いつ", "chair", "when"],
+["other", "ここ", "ごご", "here", "afternoon"],
+["other", "たいがく", "だいがく", "leaving school", "university"]
+];
+const SOUND_TIPS = {
+tsu: "A small っ is a silent beat: hold your mouth ready for one full count before the next sound. きて flows; きって has a tiny stop in the middle.",
+long: "A long vowel lasts two beats, not one. Stretch it evenly: おばさん is o-ba-sa-n, おばあさん is o-ba-a-sa-n. Short words like ここ turn into longer ones with こう.",
+n: "ん is a full beat of its own, a hum made with the tongue or lips closed. If you hear a nasal pause where a plain vowel would be, it is ん.",
+other: "These pairs differ by one small sound: a voiced consonant (か/が), a small ゃゅょ, or a different consonant. Listen for the single changed beat."
+};
+// CONTRAST: key = CONFUSE group joined with "|" in the same order as in app.js
+const CONTRAST = {
+"シ|ツ": "シ's two short strokes lie flatter and the long stroke sweeps up from the bottom-left; ツ's strokes stand more upright and the long one falls from the top.",
+"ソ|ン": "ソ has two strokes that both slant down, while ン has a short stroke and a long one that sweeps up from the bottom-left.",
+"ソ|リ": "ソ's strokes lean over; リ's two strokes stand straight up and down, the right one longer.",
+"ぬ|め": "ぬ finishes with a small loop at the end of its curl; め has no loop and ends in a point.",
+"わ|ね|れ": "All three start with a vertical stem on the left. れ ends in an outward flick, ね ends in a loop, and わ curls tightly back with a rounded tail.",
+"る|ろ": "る has a small loop at the bottom; ろ is open with no loop.",
+"さ|ち": "さ sweeps its tail out to the right in an open curve; ち curls back to the left at the bottom like a numeral 5.",
+"は|ほ": "ほ has an extra crossbar on the right side; は has only one.",
+"き|さ": "き has two crossbars; さ has only one.",
+"い|り": "In い the left stroke is longer and the right one short; in り the left is short and the right one runs long.",
+"ク|ケ|タ": "Count strokes: ク has two, while ケ and タ have three. ケ adds a short slash and a crossbar, and タ looks like ク with an extra stroke inside.",
+"ウ|ワ|フ": "ウ has a short tick on top of a hat shape, ワ has the hat shape without a tick, and フ is one single hooked stroke.",
+"コ|ユ": "コ is a plain box open on the left; ユ has an extra bar and its bottom line sticks out past the side.",
+"ノ|メ": "ノ is a single slash; メ is two slashes crossing each other.",
+"チ|テ": "チ starts with a slanted tick on top; テ starts with a flat horizontal bar, with a second bar below it.",
+"あ|お": "お has a small dot at the upper right; あ has no dot.",
+"ま|も": "ま's stem ends in a closed loop at the bottom; も's stem hooks upward and has no loop.",
+"た|な": "た ends with a small こ-like pair of strokes on the right; な has a tick on the right and a loop at the bottom.",
+"シ|ミ": "ミ is three stacked, nearly parallel slanted strokes; シ has two dots and a long stroke sweeping up.",
+"う|つ": "う has a short tick above its curve; つ is a single wave-like stroke with no tick.",
+"こ|い": "こ is two strokes stacked top and bottom; い is two strokes standing side by side.",
+"ぬ|ね": "ね starts with a straight vertical stem on the left; ぬ starts with a slanted stroke and a crossing hook.",
+"ナ|メ": "ナ has a horizontal bar with a slash through it; メ has no horizontal bar, just two crossing slashes.",
+"ハ|ル": "ハ's two strokes spread apart like a roof; ル's strokes stand upright and the right one flicks up at the end.",
+"ア|マ": "ア has a long slash crossing the top bar; マ has only a short tick tucked inside the angle.",
+"ヌ|ス": "ヌ is the busier one, with an extra crossing stroke near the top-left; ス is just the hook plus one slash at the lower right.",
+"そ|ろ": "そ starts with a zigzag like a letter Z before its curve; ろ is one smooth, rounded curve.",
+"け|は": "The right part of け is a cross-bar with a long vertical stroke that curves left at the bottom. The right part of は has a loop at the bottom.",
+"ほ|ま": "ほ begins with a short vertical stem on the left and has two bars on its right; ま has one vertical stem passing through its two bars.",
+"シ|ン": "Count strokes: シ has three (two dots and a long sweep), while ン has only two.",
+"ツ|ソ": "Count strokes: ツ has three (two short and one long), while ソ has only two."
+};
+
 // 31-week plan. Week 1 starts on settings.start (default Mon 2026-11-30); exam on settings.exam.
 // New-item pacing (in day offsets from the start) is defined in PACING; weekly tasks are below.
 const PACING = {
@@ -3426,6 +3904,7 @@ function render() {
   const due = dueIds().length;
   $("#dueBadge").textContent = due ? due : "";
   $("#lvBadge").textContent = `N${L()}`;
+  if (name !== "story" && ST.on) stStop();
   (VIEWS[name] || VIEWS.today)(arg, arg2);
   window.scrollTo(0, 0);
 }
@@ -3439,10 +3918,10 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => { const t = e.target; if (t.matches("[data-task]")) { S.tasks[t.dataset.task] = t.checked; save(); } });
 // Phones show 4 main tabs + More in a bottom bar; More lists the rest.
-const MORE_VIEWS = ["more", "browse", "guide", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree", "lmock", "book"];
+const MORE_VIEWS = ["more", "browse", "guide", "story", "test", "plan", "stats", "settings", "kanji", "kana", "gaps", "mine", "reader", "talk", "handsfree", "lmock", "book"];
 VIEWS.more = () => {
   const tiles = [["#reader", "読", "Reader", "Any Japanese text, coloured by what you know"], ["#handsfree", "耳", "Hands-free", "Review out loud while walking or commuting"], ["#talk", "話", "Conversation", "Role-play with an AI partner at your level"],
-    ["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"],
+    ["#browse", "見", "Browse", "All kana, words, kanji and grammar by level"], ["#mine", "私", "My cards", "Your own words and saved sentences"], ["#guide", "学", "Guide", "Short lessons on how Japanese works"], ["#story", "話", "Story lessons", "Follow Mia through 12 everyday scenes, with audio"],
     ["#test", "試", "Test", "Quick tests, full mocks, the official sample"], ["#plan", "道", "Plan", "Your week-by-week plan and N5→N1 roadmap"], ["#stats", "計", "Stats", "Progress, weak spots, weekly summary"], ["#settings", "⚙", "Settings", "Audio, reminders, sync, backup"]];
   app().innerHTML = `<section class="card"><h2>More</h2><div class="mgrid">${tiles.map(([h, i, t, d]) => `<a class="mtile" href="${h}"><i class="jp">${i}</i><b>${t}</b><span>${d}</span></a>`).join("")}</div></section>`;
 };
@@ -3684,10 +4163,17 @@ async function recordClip(ms) {
   const done = new Promise(res => (rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); res(URL.createObjectURL(new Blob(parts, { type: rec.mimeType }))); }));
   rec.start(); setTimeout(() => rec.state !== "inactive" && rec.stop(), ms); return done;
 }
+function memoryParts(k) {
+  const m = typeof KANJI_MNEMO !== "undefined" && KANJI_MNEMO[k]; if (!m) return "";
+  return `<div class="mm-box"><div class="small"><b>Memory parts</b> <span class="muted">a learning aid, not formal etymology</span></div>
+    <div class="mm-chips">${(m.p || []).map(([c, n]) => `<span class="mm-chip"><span class="jp">${esc(c)}</span> ${esc(n)}</span>`).join("")}</div>
+    <div class="small">${esc(m.m)}</div>${m.r ? `<div class="small muted">Reading hook: ${esc(m.r)}</div>` : ""}</div>`;
+}
 function kanjiCard(i, strokes) {
   const ex = kanjiExample(i);
   return `<div class="lrow kanji">${strokes && STROKES[i.k] ? strokeBox(i.k) : `<div class="jp xxl">${i.k}</div>`}<div><div><span class="jp lg">${i.k}</span> <b>${esc(i.m)}</b> <span class="tag">N${i.lv}</span></div>
    <div class="small"><span class="muted">on</span> <span class="jp">${esc(i.on)}</span> · <span class="muted">kun</span> <span class="jp">${esc(i.kun)}</span>${i.strokes ? ` · <span class="muted">${i.strokes} strokes</span>` : ""}</div>
+   ${memoryParts(i.k)}
    ${PARTS[i.k] ? `<div class="small"><span class="muted">parts</span> <span class="jp">${PARTS[i.k].map(esc).join(" + ")}</span></div>` : ""}
    ${ex ? `<div class="jp">${esc(ex.w)} 【${esc(ex.r)}】 ${sayBtn(ex.r)} <span class="muted">${esc(ex.e)}</span></div>` : ""}
    ${strokes ? kanjiWords(i, ex).map(v => `<div class="small"><span class="jp">${esc(v.w)}【${esc(v.r)}】</span> <span class="muted">${esc(v.e.split(";")[0])}</span></div>`).join("") : ""}</div></div>`;
@@ -3786,10 +4272,10 @@ ACTS.wgive = () => { SES.wres = { grade: 1, misses: 0, hinted: true, gave: true 
 // typed when the card is well known (7+ days) and the answer is short kana you can type
 const typedCloze = (ans, c) => !!(c && c.ivl >= 7 && /^[ぁ-んー]{1,8}$/.test(String(ans).replace(/\s/g, "")));
 const clozeHTML = s => esc(s).replace("＿＿", '<span class="blank">＿＿</span>');
-function optsHTML(opts, ans, picked, act) {
+function optsHTML(opts, ans, picked, act, fmt) {
   return `<div class="opts">${opts.map((o, k) => { let cls = "";
     if (picked !== null && picked !== undefined) cls = o === ans ? "ok" : o === picked ? "bad" : "";
-    return `<button class="opt ${IS_JP.test(o) ? "jp" : ""} ${cls}" data-act="${act}" data-o="${esc(o)}" ${picked != null ? "disabled" : ""}><span class="k">${k + 1}</span>${esc(o)}</button>`; }).join("")}</div>`;
+    return `<button class="opt ${IS_JP.test(o) ? "jp" : ""} ${cls}" data-act="${act}" data-o="${esc(o)}" ${picked != null ? "disabled" : ""}><span class="k">${k + 1}</span>${fmt ? fmt(o) : esc(o)}</button>`; }).join("")}</div>`;
 }
 function itemShort(i) { return i.type === "kana" ? i.ch : i.type === "vocab" ? vMain(i) : i.type === "kanji" ? i.k : i.type === "custom" ? (i.w.length > 14 ? i.w.slice(0, 13) + "…" : i.w) : i.p; }
 // Swipe on phones: tap/swipe up flips, then → Good and ← Again. Buttons and links keep working as usual.
@@ -3889,6 +4375,7 @@ const DRILLS = {
   order: ["Sentence order", "Put the words in order (JLPT ★ question). Trains Japanese word order."],
   read: ["Reading", "Short graded passages with questions, read-aloud and translation."],
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
+  sounds: ["Sound pairs (listening)", "Hear one word of a pair that differs by a tiny sound (きて/きって, おばさん/おばあさん) and pick which you heard."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
   pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
   jlisten: ["JLPT listening (聴解)", "The four N5/N4 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
@@ -3902,7 +4389,7 @@ VIEWS.drills = (name, arg) => {
    <div class="pills"><a class="pill" href="#handsfree">🎧 Hands-free review</a><a class="pill" href="#reader">📖 Reader</a><a class="pill" href="#talk">💬 Conversation</a><a class="pill" href="#watch">🎬 Watch</a></div>
    <div class="tests">${Object.entries(DRILLS).map(([k, [t, d]]) => { const s = S.drills[k], today_ = ((S.log[today()] || {}).dd || {})[k];
      const need = k === "sent" ? [sentencePool(false).length, 15, "readable sentences"] : k === "dict" ? [readableWords(20).length, 4, "readable words"] : null, lock = need && need[0] < need[1];
-     const voice = ["listen", "dict", "jlisten"].includes(k) && !canSpeak();
+     const voice = ["listen", "dict", "jlisten", "sounds"].includes(k) && !canSpeak();
      const tag = (today_ ? ` <span class="tag okt">✓ today</span>` : "") + (["listen", "kread", "phrases"].includes(k) ? ' <span class="tag">beginner</span>' : "") + (voice ? ' <span class="tag">needs a Japanese voice</span>' : "");
      const lockHTML = lock ? `<span class="small lockline">Unlocks at ${need[1]} ${need[2]}: you have ${need[0]}. Learn more kana to get there.<span class="mbar wide"><span class="mid" style="width:${pct(need[0], need[1])}%"></span></span></span>` : "";
      return `<a class="tbtn ${lock ? "locked" : ""}" href="#drills/${k}"><b>${t}${tag}</b><span>${d}</span>${lockHTML}${s && s.n ? `<span class="small">${s.n} done · ${pct(s.ok, s.n)}% correct</span>` : ""}</a>`; }).join("")}</div></section>`;
@@ -4080,7 +4567,7 @@ DRILL_VIEWS.kana = focus => {
     if (focus || Math.random() < 0.6 || !KATA_WORDS.length) {
       const groups = focus ? CONFUSE.filter(g => g.includes(focus)) : CONFUSE, grp = groups.length ? rnd(groups) : [focus], ch = focus && Math.random() < 0.6 ? focus : rnd(grp), ans = KANA_R[ch];
       const opts = [...new Set([...grp.map(c => KANA_R[c]), ...shuffle(Object.values(KANA_R).filter(r => r.length <= 3))])].slice(0, 4);
-      DR = { name: "kana", mode: "mc", focus, ch, ans, opts: shuffle(opts) };
+      DR = { name: "kana", mode: "mc", focus, ch, ans, grp, opts: shuffle(opts) };
     } else {
       const lvPool = KATA_WORDS.filter(i => i.lv >= Math.max(3, L())); DR = { name: "kana", mode: "kw", focus, it: rnd(lvPool.length ? lvPool : KATA_WORDS) };
     }
@@ -4088,7 +4575,7 @@ DRILL_VIEWS.kana = focus => {
   const q = DR;
   if (q.mode === "mc") {
     drillShell("kana", `<div class="front"><div class="jp huge">${q.ch}</div><div class="muted small">Which sound?</div>${optsHTML(q.opts, q.ans, q.done ? q.picked : null, "kpick")}</div>
-      ${q.done ? `<div class="back">${strokeBox(q.ch)}</div><button class="btn big wide" data-act="dnext">Next <span class="k">Enter</span></button>` : ""}`);
+      ${q.done ? `<div class="back">${!q.ok && typeof CONTRAST !== "undefined" && CONTRAST[(q.grp || []).join("|")] ? `<div class="small mm-box">${esc(CONTRAST[q.grp.join("|")])}</div>` : ""}${strokeBox(q.ch)}</div><button class="btn big wide" data-act="dnext">Next <span class="k">Enter</span></button>` : ""}`);
   } else {
     drillShell("kana", `<div class="front"><div class="jp huge2">${esc(q.it.w)}</div><div class="muted small">Katakana word: type it in romaji (long vowel ー = -)</div></div>
       ${q.done ? resultHTML(q.ok, esc(q.it.e), `<div class="jp">${esc(q.it.w)} ${sayBtn(q.it.w)}</div>`) : typedInput("romaji, Enter")}`);
@@ -4099,6 +4586,33 @@ ACTS.kpick = d => { const q = DR; q.picked = d.o; q.ok = d.o === q.ans; q.done =
 document.addEventListener("keydown", e => {
   if (!DR || DR.done || !location.hash.startsWith("#drills/") || e.target.matches("input,textarea") || !/^[1-4]$/.test(e.key)) return;
   if (DR.name === "kana" && DR.mode === "mc" && DR.opts[+e.key - 1]) ACTS.kpick({ o: DR.opts[+e.key - 1] });
+});
+
+// sound pairs: hear one word, pick which of the two
+const SND = { f: "all", n: 0, ok: 0 };
+const SND_TYPES = [["all", "All"], ["tsu", "Small っ"], ["long", "Long vowels"], ["n", "ん"], ["other", "Other"]];
+DRILL_VIEWS.sounds = () => {
+  if (!DR || DR.name !== "sounds") {
+    const pool = SOUND_PAIRS.filter(p => SND.f === "all" || p[0] === SND.f), p = rnd(pool.length ? pool : SOUND_PAIRS), side = Math.random() < 0.5 ? 0 : 1;
+    DR = { name: "sounds", p, side, flip: Math.random() < 0.5, first: true };
+  }
+  const q = DR, type = q.p[0], words = [[q.p[1], q.p[3]], [q.p[2], q.p[4]]], ord = q.flip ? [1, 0] : [0, 1], heard = words[q.side];
+  const chips = SND_TYPES.map(([k, l]) => `<button class="pill sm ${SND.f === k ? "on" : ""}" data-act="sndf" data-f="${k}">${l}</button>`).join("");
+  const opts = ord.map((w, n) => { const [jp, en] = words[w]; let cls = ""; if (q.done) cls = w === q.side ? "ok" : w === q.picked ? "bad" : "";
+    return `<button class="opt snd-opt ${cls}" data-act="sndpick" data-w="${w}" ${q.done ? "disabled" : ""}><span class="k">${n + 1}</span><span><span class="jp">${esc(jp)}</span><br><span class="small muted">${esc(en)}</span></span></button>`; }).join("");
+  const fb = q.done ? `<div class="back"><div class="${q.ok ? "oktxt" : "badtxt"}"><b>${q.ok ? "✓ Correct" : "✗ Not quite"}.</b> You heard <span class="jp">${esc(heard[0])}</span> — ${esc(heard[1])}</div>
+    <div>${words.map(([jp, en]) => `<div><span class="jp">${esc(jp)}</span> ${sayBtn(jp)} <span class="muted small">${esc(en)}</span></div>`).join("")}</div>
+    <div class="small mm-box">${esc(SOUND_TIPS[type] || "")}</div></div><button class="btn big wide" data-act="dnext">Next <span class="k">Enter</span></button>` : "";
+  drillShell("sounds", `<div class="pills">${chips}</div>${SND.n ? `<div class="small muted">${SND.ok} / ${SND.n} correct</div>` : ""}
+    <div class="front"><div class="muted small">Listen, then tap the word you heard</div>${canSpeak() ? `<button class="btn big" data-act="sndplay">&#9654; Play</button>` : `<div class="note small">This drill needs a Japanese voice (Settings, Sound on).</div>`}<div class="opts">${opts}</div></div>${fb}`);
+  if (q.first) { q.first = false; setTimeout(() => { if (DR === q) speak(heard[0]); }, 150); }
+};
+ACTS.sndf = d => { SND.f = d.f; SND.n = 0; SND.ok = 0; DR = null; render(); };
+ACTS.sndplay = () => { if (DR && DR.name === "sounds") speak(DR.p[1 + DR.side]); };
+ACTS.sndpick = d => { const q = DR; if (!q || q.done) return; q.picked = +d.w; q.ok = q.picked === q.side; q.done = true; SND.n++; if (q.ok) SND.ok++; drillLog("sounds", q.ok); render(); };
+document.addEventListener("keydown", e => {
+  if (!DR || DR.name !== "sounds" || DR.done || !location.hash.startsWith("#drills/") || e.target.matches("input,textarea") || !/^[12]$/.test(e.key)) return;
+  ACTS.sndpick({ w: (DR.flip ? [1, 0] : [0, 1])[+e.key - 1] });
 });
 
 // writing practice
@@ -4347,7 +4861,7 @@ const nextLesson = () => { const lvs = L() === 5 ? [5] : [5, 4]; return GUIDE.fi
 VIEWS.guide = id => {
   const g = GUIDE.find(x => x.id === id);
   if (!g) {
-    app().innerHTML = `<section class="card"><h2>Guide</h2><p class="muted small">Short lessons that explain how Japanese works. Read them in order alongside your daily reviews; each ends with a quick check.</p>
+    app().innerHTML = `<section class="card"><h2>Guide</h2><p class="muted small">Short lessons that explain how Japanese works. Read them in order alongside your daily reviews; each ends with a quick check. <a href="#story">Story lessons</a> teach through a short skit with audio.</p>
       ${[5, 4].map(l => `<h3>N${l}</h3><div class="tests">${guideFor(l).map(x => { const r = S.guide[x.id]; return `<a class="tbtn" href="#guide/${x.id}"><b>${esc(x.t)}</b>${r ? `<span class="small oktxt">done${x.check ? ` · ${r.best}/${x.check.length}` : ""}</span>` : `<span class="small">not read yet</span>`}</a>`; }).join("")}</div>`).join("")}</section>`;
     return;
   }
@@ -4367,6 +4881,75 @@ ACTS.gqpick = (d, el) => {
   const y = window.scrollY; render(); window.scrollTo(0, y);
 };
 ACTS.gdone = d => { S.guide[d.id] = { best: 0 }; logDay().gl = 1; save(); render(); };
+
+
+// ---- Story lessons ----
+const FURI_BR = /\[([^\]|]+)((?:\|[^\]|]*)+)\]/g;
+const ST = { furi: null, en: false, tok: 0, on: false };
+const stFuri = () => (ST.furi === null ? !!S.settings.furi : ST.furi);
+const stMark = s => String(s).replace(FURI_BR, m => (stFuri() ? ruby(m) : plainJa(m))); // [漢字|かんじ] inside a string (HTML allowed)
+const stJa = s => (stFuri() ? ruby(s) : plainJa(s)); // plain text with markup
+const stEs = s => (stFuri() ? ruby(s) : esc(plainJa(s))); // plain text with markup, escaped
+const stTitle = s => String(s).replace(FURI_BR, m => ruby(m));
+const stDone = id => S.guide["story:" + id];
+function stSync(i) {
+  $$(".st-line").forEach(el => el.classList.toggle("st-on", i !== undefined && +el.dataset.i === i));
+  const a = $("#stPlay"), b = $("#stStop"); if (a) a.hidden = ST.on; if (b) b.hidden = !ST.on;
+}
+function stStop() { ST.tok++; ST.on = false; try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {} stSync(); }
+const stVoice = (g, k, slow) => { const v = (CAST[g.skit[k][0]] || {}).voice || {}; return { pitch: v.pitch, rate: (v.rate || 1) * (+S.settings.rate || 1) * (slow ? 0.7 : 1) }; };
+VIEWS.story = id => {
+  if (ST.on && ST.gid !== id) stStop();
+  const g = STORY.find(x => x.id === id);
+  if (!g) {
+    const doneN = STORY.filter(x => stDone(x.id)).length;
+    app().innerHTML = `<section class="card"><h2>Story lessons</h2><p class="muted small">One course, 12 scenes: follow Mia, an exchange student, from her first hello to her goodbye. Each lesson has a short skit with audio, a key phrase, grammar, a sound tip, a culture note and a quick check. Also see the <a href="#guide">Guide</a>. ${doneN}/${STORY.length} done.</p>
+      <div class="mm-chips">${Object.values(CAST).map(c => `<span class="mm-chip"><span class="jp">${esc(c.name)}</span> ${esc(c.en)}</span>`).join("")}</div>
+      <div class="tests">${STORY.map(x => { const r = stDone(x.id); return `<a class="tbtn" href="#story/${x.id}"><b class="jp">${stTitle(x.t)}</b><span>${esc(x.en)}: ${esc(x.goal)}</span>${r ? `<span class="small oktxt">done${x.check ? ` · ${r.best}/${x.check.length}` : ""}</span>` : `<span class="small">not read yet</span>`}</a>`; }).join("")}</div></section>`;
+    return;
+  }
+  const qs = (g.check || []).map((c, k) => { if (!GQ["story:" + g.id + k]) GQ["story:" + g.id + k] = shuffle(c.slice(1)); return { q: c[0], a: c[1], opts: GQ["story:" + g.id + k] }; });
+  const key = "story:" + g.id, picks = GP[key] || (GP[key] = {});
+  const all = qs.length && qs.every((x, k) => picks[k] !== undefined), score = qs.filter((x, k) => picks[k] === x.a).length;
+  const nx = STORY[STORY.indexOf(g) + 1], voice = canSpeak();
+  app().innerHTML = `<section class="card guide story"><div class="spread small muted"><a href="#story">← Story lessons</a><span class="tag">N${g.lv}</span></div>
+    <h2 class="jp">${stTitle(g.t)}</h2><p><b>Goal:</b> ${stEs(g.goal)}</p>
+    <h3>Skit</h3>
+    <div class="bar"><button class="btn ghost sm" data-act="stfuri">Furigana: ${stFuri() ? "on" : "off"}</button><button class="btn ghost sm" data-act="sten">${ST.en ? "Hide English" : "Show English"}</button>
+      ${voice ? `<span id="stPlay" ${ST.on ? "hidden" : ""}><button class="btn sm" data-act="stplay">&#9654; Play all</button> <button class="btn ghost sm" data-act="stplay" data-slow="1">Play slowly</button></span><button id="stStop" class="btn sm" data-act="ststop" ${ST.on ? "" : "hidden"}>&#9632; Stop</button>` : ""}</div>
+    <div class="st-skit">${g.skit.map(([w, jp, en], k) => `<div class="st-line" data-i="${k}"><div class="st-who small muted">${esc((CAST[w] || {}).name || w)}${(CAST[w] || {}).en ? ` · ${esc(CAST[w].en)}` : ""}</div>
+      <div class="jp st-jp">${stJa(jp)} ${voice ? `<button class="say" data-act="stline" data-i="${k}" title="Listen" aria-label="Listen">&#9654;</button>` : ""}</div>${ST.en ? `<div class="small muted">${stEs(en)}</div>` : ""}</div>`).join("")}</div>
+    <h3>Key phrase</h3><div class="st-key"><div class="jp big-en">${stJa(g.key[0])} ${voice ? `<button class="say" data-act="stsay" data-t="${esc(readingOf(g.key[0]))}" title="Listen" aria-label="Listen">&#9654;</button>` : ""}</div><div>${stEs(g.key[1])}</div><div class="small muted">${stEs(g.key[2])}</div></div>
+    <h3>Grammar</h3>${stMark(g.grammar)}<h3>Sound tip</h3>${stMark(g.sound)}<h3>Culture</h3>${stMark(g.culture)}
+    <h3>Words</h3><table class="vt">${g.words.map(([jp, en]) => `<tr><td class="jp">${stJa(jp)}</td><td>${stEs(en)}</td><td>${voice ? `<button class="say" data-act="stsay" data-t="${esc(readingOf(jp))}" title="Listen" aria-label="Listen">&#9654;</button>` : ""}</td></tr>`).join("")}</table>
+    ${qs.length ? `<h3>Check</h3>${qs.map((x, k) => `<div class="rq"><div><b>Q${k + 1}.</b> <span class="jp">${stJa(x.q)}</span></div>${optsHTML(x.opts, x.a, picks[k] ?? null, "stpick", stJa).replace(/data-o=/g, `data-q="${k}" data-o=`)}</div>`).join("")}` : ""}
+    <div class="bar">${all ? `<span class="ans ${score === qs.length ? "ok" : "bad"}">${score}/${qs.length}</span><button class="btn ghost" data-act="stretry">Try again</button>` : ""}${!qs.length && !stDone(g.id) ? `<button class="btn" data-act="stfin" data-id="${g.id}">Mark as read</button>` : ""}${nx ? `<a class="btn ${qs.length && !all ? "ghost" : ""}" href="#story/${nx.id}">Next lesson: ${stTitle(nx.t)}</a>` : ""}</div></section>`;
+};
+const stGet = () => STORY.find(x => x.id === location.hash.split("/")[1]);
+const stRerender = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+ACTS.stfuri = () => { ST.furi = !stFuri(); stRerender(); };
+ACTS.sten = () => { ST.en = !ST.en; stRerender(); };
+ACTS.stsay = d => { speak(d.t); };
+ACTS.stline = d => { const g = stGet(); if (!g) return; const k = +d.i; stStop(); const v = stVoice(g, k, false); speakAsync(readingOf(g.skit[k][1]), { rate: v.rate, pitch: v.pitch }).catch(() => {}); };
+ACTS.ststop = () => stStop();
+ACTS.stplay = async d => {
+  const g = stGet(); if (!g || !canSpeak()) return; stStop(); const tok = ++ST.tok; ST.on = true; ST.gid = g.id; stSync();
+  try {
+    for (let k = 0; k < g.skit.length; k++) {
+      if (tok !== ST.tok) return; stSync(k);
+      const v = stVoice(g, k, !!d.slow); await speakAsync(readingOf(g.skit[k][1]), { rate: v.rate, pitch: v.pitch });
+      if (tok !== ST.tok) return; await new Promise(r => setTimeout(r, 350));
+    }
+  } catch (e) { /* speech failed: just stop */ }
+  if (tok === ST.tok) { ST.on = false; stSync(); }
+};
+ACTS.stpick = d => {
+  const g = stGet(); if (!g) return; const key = "story:" + g.id, picks = GP[key] || (GP[key] = {}); if (picks[+d.q] !== undefined) return; picks[+d.q] = d.o;
+  if (g.check.every((c, k) => picks[k] !== undefined)) { const sc = g.check.filter((c, k) => picks[k] === c[1]).length; const r = (S.guide[key] = S.guide[key] || { best: 0 }); r.best = Math.max(r.best, sc); logDay().gl = 1; save(); }
+  stRerender();
+};
+ACTS.stretry = () => { const g = stGet(); if (!g) return; delete GP["story:" + g.id]; g.check.forEach((c, k) => delete GQ["story:" + g.id + k]); stRerender(); };
+ACTS.stfin = d => { S.guide["story:" + d.id] = { best: 0 }; logDay().gl = 1; save(); render(); };
 
 // ---- Tests ----
 let TEST = null;

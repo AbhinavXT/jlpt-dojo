@@ -107,6 +107,22 @@ const errs = [];
   for (let k = 0; k < gq.length; k++) await p.click(`.opt[data-q="${k}"][data-o="${gq[k]}"]`);
   if (!(await ev(() => S.guide.particles && S.guide.particles.best === 3))) throw new Error("guide check not recorded");
   await shot("05b-guide");
+  // 4c. story lessons + sound pairs + kanji memory parts
+  await go("#story"); if ((await p.$$("#app .tbtn")).length !== 12) throw new Error("story list should show 12 lessons");
+  await go("#story/s01"); if (/\[[^\]]*\|/.test(await p.textContent("#app"))) throw new Error("story lesson shows raw furigana brackets");
+  for (const sid of await ev(() => STORY.map(g => g.id))) { await go("#story/" + sid); if (/\[[^\]]*\|/.test(await p.textContent("#app"))) throw new Error("story " + sid + " shows raw furigana brackets"); }
+  await go("#story/s01");
+  if (!(await p.$$("#app .st-line")).length) throw new Error("story skit missing");
+  await p.click("[data-act=sten]"); if (!(await p.textContent("#app .st-skit")).match(/[A-Za-z]{4}/)) throw new Error("show English did nothing");
+  await p.click("[data-act=stplay]"); await p.waitForTimeout(200); await p.click("[data-act=ststop]");
+  const sq = await ev(() => STORY.find(g => g.id === "s01").check.map(c => c[1]));
+  for (let k = 0; k < sq.length; k++) await p.click(`.opt[data-q="${k}"][data-o="${sq[k]}"]`);
+  if (!(await ev(() => S.guide["story:s01"] && S.guide["story:s01"].best === STORY[0].check.length))) throw new Error("story check not recorded");
+  await go("#story"); if (!/done/.test(await p.textContent('#app a[href="#story/s01"]'))) throw new Error("story progress not shown on list");
+  await shot("05c-story");
+  await go("#drills/sounds"); await p.click(".snd-opt"); await p.waitForSelector("[data-act=dnext]");
+  if (!(await ev(() => S.drills.sounds && S.drills.sounds.n === 1))) throw new Error("sound pair answer not logged");
+  await go("#kanji/" + encodeURIComponent("日")); if (!/Memory parts/.test(await p.textContent("#app"))) throw new Error("kanji memory parts missing");
   // stage gating: with only a few kana learned, sentence drills are locked and word drills use known kana only
   await go("#drills/sent/read"); if (!(await p.textContent("#app")).includes("unlocks as you learn")) throw new Error("sentence drill should be locked for a beginner");
   const words1 = await ev(() => readableWords().map(i => i.r)); const kana1 = await ev(() => [...knownSets().h]);
@@ -463,7 +479,7 @@ const errs = [];
     const m = await b.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await m.addInitScript(fakeVoice);
     const q = await m.newPage(); q.on("pageerror", e => errs.push("phone: " + e.message));
     const wide = [];
-    for (const h of ["#today", "#more", "#settings", "#handsfree", "#browse/vocab", "#browse/kanji", "#drills", "#drills/conj", "#drills/write", "#drills/say", "#drills/jlisten", "#guide/keigo", "#test", "#plan", "#stats", "#watch", "#reader", "#talk"]) {
+    for (const h of ["#today", "#more", "#settings", "#handsfree", "#browse/vocab", "#browse/kanji", "#drills", "#drills/conj", "#drills/write", "#drills/say", "#drills/jlisten", "#drills/sounds", "#story", "#story/s01", "#guide/keigo", "#test", "#plan", "#stats", "#watch", "#reader", "#talk"]) {
       await q.goto(URL + h); await q.waitForTimeout(120); await q.evaluate(() => document.querySelectorAll("details").forEach(d => (d.open = true)));
       const over = await q.evaluate(() => { const vw = document.documentElement.clientWidth; const el = [...document.querySelectorAll("main *")].find(e => e.getBoundingClientRect().right > vw + 1 && !e.closest(".wtools,.wlines,.guide table,nav,.tlog,.kwlist,.passage.sm")); return el ? `${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}px` : ""; });
       if (over) wide.push(`${h}: ${over}`);

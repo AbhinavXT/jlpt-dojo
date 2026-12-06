@@ -11,10 +11,10 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 // load data files into a sandbox
 const ctx = {}; vm.createContext(ctx);
-for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"])
+for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "data_kanjimnemo.js", "data_story.js", "data_sounds.js", "curriculum.js"])
   vm.runInContext(fs.readFileSync(path.join(SRC, f), "utf8") + `\n;globalThis.__=Object.assign(globalThis.__||{}, {${{
     "data_kana.js": "KANA_GROUPS,KANA_NOTES", "data_kanji.js": "KANJI", "data_grammar.js": "GRAMMAR", "data_grammar_up.js": "GRAMMAR_UP",
-    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_reading3.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING,LISTENING4", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
+    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_reading3.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING,LISTENING4", "data_kanjimnemo.js": "KANJI_MNEMO", "data_story.js": "CAST,STORY", "data_sounds.js": "SOUND_PAIRS,SOUND_TIPS,CONTRAST", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
 const D = ctx.__;
 const KANJI_UP = JSON.parse(fs.readFileSync(path.join(SRC, "data", "kanji_levels.json"), "utf8"));
 const STROKES = JSON.parse(fs.readFileSync(path.join(SRC, "data", "strokes.json"), "utf8"));
@@ -350,6 +350,39 @@ t("ALIGN: finds speech, spreads lines over it, and shifts from a line on", () =>
   const z = ALIGN.fit(["a", "b"], [], 10); ok(z[0].s === 0 && z[1].s > 0, "no speech found: spread over the whole file");
   const sh = ALIGN.shift([{ s: 1, e: 3 }, { s: 4, e: 5 }, { s: 6, e: 8 }], 1, 2.5);
   eq(sh.map(x => x.s), [1, 2.5, 4.5]); eq(sh[0].e, 2.5, "the previous line ends where the moved one starts"); eq(sh[2].e, 6.5);
+});
+
+// ---- kanji memory, story lessons, sound pairs ----
+t("KANJI_MNEMO covers every KANJI", () => {
+  const miss = D.KANJI.map(k => k[0]).filter(k => !D.KANJI_MNEMO[k] || !D.KANJI_MNEMO[k].m || !(D.KANJI_MNEMO[k].p || []).length);
+  ok(!miss.length, "missing memory entry: " + miss.join(""));
+});
+t("every CONFUSE group has a CONTRAST rule", () => {
+  const src = fs.readFileSync(path.join(SRC, "app.js"), "utf8"), m = src.match(/const CONFUSE = (\[\[.*\]\]);/);
+  ok(m, "CONFUSE not found"); const groups = JSON.parse(m[1]);
+  const miss = groups.map(g => g.join("|")).filter(k => !D.CONTRAST[k]); ok(!miss.length, "no CONTRAST for " + miss.join(", "));
+});
+t("SOUND_PAIRS are well formed", () => {
+  ok(D.SOUND_PAIRS.length >= 20, "too few pairs");
+  for (const p of D.SOUND_PAIRS) { ok(p.length === 5 && p.every(x => x) && D.SOUND_TIPS[p[0]] && p[1] !== p[2], "bad pair " + p.join(",")); }
+});
+t("STORY: speakers exist, check options distinct, furigana balanced", () => {
+  ok(D.STORY.length === 12, "12 lessons");
+  for (const g of D.STORY) {
+    for (const [w] of g.skit) ok(D.CAST[w], `${g.id}: unknown speaker ${w}`);
+    ok(g.check.length > 0, g.id + ": no check");
+    for (const c of g.check) ok(new Set(c.slice(1)).size === c.length - 1 && c.length >= 3, `${g.id}: options not distinct in "${c[0]}"`);
+    const all = [g.t, ...g.skit.map(l => l[1]), g.key[0], g.grammar, g.sound, g.culture, ...g.words.map(w => w[0])].join("\n");
+    ok((all.match(/\[/g) || []).length === (all.match(/\]/g) || []).length, g.id + ": unbalanced [ ]");
+    const bad = (all.match(/\[[^\]]*\]/g) || []).filter(x => !/^\[[^\[\]|]+(\|[^\[\]|]*)+\]$/.test(x)); ok(!bad.length, g.id + ": bad furigana " + bad[0]);
+  }
+});
+
+t("STORY: ruby-rendering every string leaves no furigana brackets", () => {
+  for (const g of D.STORY) {
+    const strs = [g.t, g.grammar, g.sound, g.culture, ...g.skit.map(l => l[1]), g.key[0], ...g.words.map(w => w[0]), ...g.check.flat()];
+    for (const x of strs.concat(g.key[1], g.key[2], g.goal, g.en, g.skit.map(l => l[2]), g.words.map(w => w[1])).flat()) ok(!/\[[^\]]*\|[^\]]*\]/.test(W.ruby(x)), g.id + ": leftover markup in " + x.slice(0, 30));
+  }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

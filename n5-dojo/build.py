@@ -66,7 +66,7 @@ def main():
     for const, name in [("EXAMPLES", "examples.json"), ("SENTENCES", "sentences.json"), ("PARTS", "parts.json"), ("PITCH", "pitch.json")]:
         data += f"const {const} = " + (SRC / "data" / name).read_text(encoding="utf-8") + ";\n"
     for name in ["core.js", "data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js",
-                 "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"]:
+                 "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "data_kanjimnemo.js", "data_story.js", "data_sounds.js", "curriculum.js"]:
         data += (SRC / name).read_text(encoding="utf-8") + "\n"
     html = (SRC / "template.html").read_text(encoding="utf-8")
     favicon = "data:image/svg+xml," + urllib.parse.quote((ICONS / "icon.svg").read_text(encoding="utf-8").strip(), safe=" =:/")

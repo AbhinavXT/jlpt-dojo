@@ -532,3 +532,13 @@ select{text-overflow:ellipsis}
   .wpin .wvid{max-height:30vh}
   #wkw{order:2}
 }
+
+/* kanji memory parts, story lessons, sound pairs */
+.mm-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.mm-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.mm-chip{padding:2px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:14px}
+.st-line{padding:6px 0;border-bottom:1px solid var(--line)}
+.st-line.st-on{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px;padding-left:6px}
+.st-jp{font-size:19px;line-height:1.9}
+.st-key{padding:10px 12px;border-radius:10px;background:var(--surface2);border-left:3px solid var(--accent)}
+.snd-opt{width:100%}
