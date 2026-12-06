@@ -340,6 +340,13 @@ t("ALIGN: finds speech, spreads lines over it, and shifts from a line on", () =>
   const op = ALIGN.fit(lines, [[0, 30], [31, 32.5], [34, 35], [37, 39.5], [42, 43.5]], 45); eq(op.map(x => x.s), [31, 34, 37, 42]);
   // two quick lines in one breath share that stretch
   const qk = ALIGN.fit(["はい", "そうです", "じゃあ、またあしたね"], [[1, 3], [5, 7]], 8); ok(qk[0].s === 1 && qk[1].s > 1 && qk[1].s < 3 && qk[2].s === 5, JSON.stringify(qk));
+  // measured from a real 53 s clip: a 12 s instrumental opening, then ten lines of dialogue (true starts in ep)
+  const epL = ["すみません、駅はどこですか。", "駅ですか。この道をまっすぐ行ってください。", "遠いですか。", "いいえ、歩いて五分ぐらいです。", "ありがとうございます。", "どういたしまして。気をつけて。", "あの、近くにコンビニもありますか。", "はい、駅の前にあります。", "わかりました。じゃあ、行ってきます。", "いってらっしゃい。"];
+  const epS = [[13.59, 15.72], [17.1, 17.94], [18.33, 21.42], [22.68, 23.4], [25.11, 27.45], [28.74, 29.88], [32.49, 33.81], [34.23, 35.1], [36.36, 36.63], [37.02, 38.85], [40.41, 42.18], [43.62, 45.81], [47.82, 48.87]];
+  const ep = [13.5, 17.1, 22.6, 25.1, 28.7, 32.5, 36.3, 40.3, 43.6, 47.8], near = (c, d) => c.every((x, i) => Math.abs(x.s - ep[i] - d) < 0.5);
+  const e1 = ALIGN.fit(epL, [[0, 11.97], ...epS], 53); ok(near(e1, 0), "opening song skipped: " + e1.map(x => x.s));
+  const e2 = ALIGN.fit(epL, [...epS, [50.5, 70]], 72); ok(near(e2, 0), "ending song skipped: " + e2.map(x => x.s));
+  const e3 = ALIGN.fit(epL, [[0, 90], ...epS.map(g => [g[0] + 78, g[1] + 78])], 132); ok(near(e3, 78), "long opening skipped: " + e3.map(x => x.s));
   const z = ALIGN.fit(["a", "b"], [], 10); ok(z[0].s === 0 && z[1].s > 0, "no speech found: spread over the whole file");
   const sh = ALIGN.shift([{ s: 1, e: 3 }, { s: 4, e: 5 }, { s: 6, e: 8 }], 1, 2.5);
   eq(sh.map(x => x.s), [1, 2.5, 4.5]); eq(sh[0].e, 2.5, "the previous line ends where the moved one starts"); eq(sh[2].e, 6.5);

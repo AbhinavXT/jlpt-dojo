@@ -539,6 +539,14 @@ select{text-overflow:ellipsis}
 .wlines.fixing .wl:active{background:color-mix(in srgb,var(--mid) 18%,var(--surface))}
 .wtap details{margin-top:8px}.wtap details summary{cursor:pointer}
 
+/* Watch on phones: the player stays pinned under the header while the learner reads the lines; "You know N%" moves below them */
+@media (max-width:640px){
+  .wcard{display:flex;flex-direction:column}
+  .wpin{position:sticky;top:var(--wtop,48px);z-index:4;background:var(--surface);padding:4px 0 6px;margin:0 0 4px;box-shadow:0 0 0 12px var(--surface)}
+  .wpin .wvid{max-height:30vh}
+  #wkw{order:2}
+}
+
 </style>
 </head>
 <body>
@@ -1220,6 +1228,9 @@ const ALIGN = (() => {
   // the group's text, a line starting mid-speech (no pause before it), a pause inside a line, and speech left without a
   // line (an opening song, say). The cheapest plan wins; lines inside a group share its speech by length.
   const COST = { mid: 0.4, gap: 0.15, skip: 0.6, skip0: 0.3 };
+  // Unbroken sound much longer than one subtitle line is probably music (an opening or ending song): skipping it costs
+  // no more than skipping 5 s, and it is left out of the speaking-rate estimate (unless it is most of the file).
+  const LONG = { skip: 5, rate: 8 };
   function plan(w, segs, rate) {
     const K = w.length, M = segs.length, Lmax = Math.max(4, Math.ceil(K / M) + 2), Gmax = Math.max(8, Math.ceil(M / K) + 4);
     const sp = [0]; segs.forEach((g, j) => sp.push(sp[j] + g[1] - g[0]));
@@ -1228,7 +1239,7 @@ const ALIGN = (() => {
     f[0][0] = 0;
     for (let i = 0; i <= K; i++) for (let j = 0; j <= M; j++) {
       const c = f[i][j]; if (c === Infinity) continue;
-      if (j < M) { const x = c + COST.skip0 + COST.skip * (segs[j][1] - segs[j][0]); if (x < f[i][j + 1]) { f[i][j + 1] = x; back[i][j + 1] = [i, j, 0]; } }
+      if (j < M) { const x = c + COST.skip0 + COST.skip * Math.min(LONG.skip, segs[j][1] - segs[j][0]); if (x < f[i][j + 1]) { f[i][j + 1] = x; back[i][j + 1] = [i, j, 0]; } }
       for (let a = 1; a <= Lmax && i + a <= K; a++) {
         const exp = rate * (cw[i + a] - cw[i]);
         for (let b = 1; b <= Gmax && j + b <= M; b++) {
@@ -1246,7 +1257,8 @@ const ALIGN = (() => {
     if (!lines.length) return [];
     if (!segs.length) segs = [[0, dur]];
     const w = lines.map(weight), Wt = w.reduce((a, b) => a + b, 0), clamp = r => Math.min(song ? 1.2 : 0.35, Math.max(song ? 0.12 : 0.08, r));
-    let P = plan(w, segs, clamp(segs.reduce((a, g) => a + g[1] - g[0], 0) / Wt));
+    const all = segs.reduce((a, g) => a + g[1] - g[0], 0), brief = segs.reduce((a, g) => a + (g[1] - g[0] <= LONG.rate ? g[1] - g[0] : 0), 0);
+    let P = plan(w, segs, clamp((brief >= 0.3 * all ? brief : all) / Wt));
     if (P) { const P2 = plan(w, segs, clamp(P.used / Wt)); if (P2) P = P2; } // second pass with the speaking rate actually used
     if (!P) P = { groups: [[0, lines.length, 0, segs.length]] };
     const out = new Array(lines.length);
@@ -4812,6 +4824,10 @@ const WO = () => { const w = (S.settings.watch = S.settings.watch || {}); for (c
 const wLoad = key => Object.assign({ url: "", name: "", sub: "", jp: [], en: [], off: 0 }, (() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } })(), { key, cur: -1, held: -1, words: [] });
 const WM = { video: wLoad("n5dojo.watch"), music: wLoad("n5dojo.listen") };
 let W = WM[WO().mode] || WM.video, WNLP = null;
+// Android's photo picker renames videos to digits ("1000000028.mp4"): then the subtitle file's name is the better title
+const wFile = () => { const n = W.name || "", base = n.replace(/\.[^.]+$/, ""); return /^\d{8,}$/.test(base) && W.sub ? W.sub : n || W.sub || ""; };
+let wUserAt = 0; // last time the learner scrolled or typed: playback never moves the page right after that
+const wPhone = () => matchMedia("(max-width:640px)").matches;
 const wSave = () => { try { localStorage.setItem(W.key, JSON.stringify({ sub: W.sub, jp: W.jp, en: W.en, off: W.off })); } catch { /* quota: subtitles just won't be remembered */ } };
 const wMusic = () => W === WM.music;
 const wTimed = (c = W.jp) => c.length > 0 && c.every(x => x.s != null); // plain lyrics have no timings until tapped along
@@ -4926,7 +4942,7 @@ ACTS.wkw = d => { kwSet(kwKey(W.sel), +d.v); wSheet(W.sel); KW_REFRESH(); };
 ACTS.wcustom = () => {
   const w = W.sel, e = W.selEnt; if (!w || !e) return;
   const head = e[0][0] || e[1][0], r = e[1][0] || w.r, id = "c:" + hashId(head + "|" + r);
-  if (!S.custom[id]) { saveCustom({ id, w: head, r, e: e.slice(3).map(x => x[2]).slice(0, 2).join("; "), deck: "Words from shows", src: W.name || W.title || "", added: today() }); CUSTOM_BY_W = null; }
+  if (!S.custom[id]) { saveCustom({ id, w: head, r, e: e.slice(3).map(x => x[2]).slice(0, 2).join("; "), deck: "Words from shows", src: wFile() || W.title || "", added: today() }); CUSTOM_BY_W = null; }
   wSheet(w); KW_REFRESH();
 };
 // Save a subtitle/lyric line as your own sentence card (with readings from the word splitter and the aligned English)
@@ -4936,7 +4952,7 @@ function wSaveLine(i, v) {
   const c = W.jp[i]; if (!c) return; const id = wLineId(i);
   if (S.custom[id]) { if (confirm("Remove this line from your cards?")) deleteCustom(id); }
   else {
-    const words = W.words[i] || [], name = (W.name || W.sub || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, "");
+    const words = W.words[i] || [], name = (wFile() || (wMusic() ? "song" : "episode")).replace(/\.[^.]+$/, "");
     saveCustom({ id, w: c.t, r: words.map(x => (x.r || (HAS_KANJI.test(x.t) ? "" : x.t))).join("") || c.t, fu: words.map(x => [x.t, x.r || ""]), e: (W.enA || [])[i] || "", deck: `${wMusic() ? "Music" : "Watch"}: ${name}`, src: `${name}${c.s != null ? " · " + mmss(c.s) : ""}`, added: today() });
     // keep the actor's (or singer's) real voice with the card: replay the line once and record it
     if (v && W.url && c.s != null && c.e != null && WO().clip && canClip(v)) {
@@ -4968,23 +4984,23 @@ async function wAutoTime(url, lines, song) {
 VIEWS.watch = () => {
   const o = WO(), mu = wMusic(), subs = mu ? ".lrc,.txt,.srt,.vtt,.ass,.ssa" : ".srt,.vtt,.ass,.ssa,.lrc", ck = b => (b ? "✓ " : "");
   const syncing = W.jp.length > 0 && !wTimed();
-  const title = (W.name || W.sub || "").replace(/\.[^.]+$/, "") || (mu ? "No song yet" : "No video yet"), ready = !!(W.url && W.jp.length);
+  const title = wFile().replace(/\.[^.]+$/, "") || (mu ? "No song yet" : "No video yet"), ready = !!(W.url && W.jp.length);
   const tile = (on, icon, name, sub, input) => `<label class="wfile ${on ? "on" : ""}"><i>${on ? "✓" : icon}</i><b>${name}</b><span>${sub}</span>${input}</label>`;
   app().innerHTML = `<section class="card wcard ${mu ? "is-music" : "is-video"}">
     <div class="wmode" role="tablist"><button class="tg ${mu ? "" : "on"}" data-wm="video" role="tab" aria-selected="${!mu}">🎬 Video</button><button class="tg ${mu ? "on" : ""}" data-wm="music" role="tab" aria-selected="${mu}">🎵 Music</button></div>
     <details class="wsrc" ${ready ? "" : "open"}><summary><span class="wnow"><b class="jp">${mu && W.url ? "Files" : esc(title)}</b><span class="small muted" id="wstat"></span></span><span class="wsrc-btn">${ready ? "Change files" : "Files"}</span></summary>
-      <div class="wfiles">${tile(W.url, mu ? "♪" : "▶", mu ? "Song" : "Video", W.url ? esc(W.name || "loaded") : mu ? "mp3, m4a, flac…" : "mp4, mkv, webm", `<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden>`)}
+      <div class="wfiles">${tile(W.url, mu ? "♪" : "▶", mu ? "Song" : "Video", W.url ? esc(wFile() || "loaded") : mu ? "mp3, m4a, flac…" : "mp4, mkv, webm", `<input type="file" id="wfv" accept="${mu ? "audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" : "video/*,.mkv"}" hidden>`)}
         ${tile(W.jp.length, "あ", `Japanese ${mu ? "lyrics" : "subtitles"}`, W.jp.length ? `${W.jp.length} lines` : mu ? ".lrc or plain text" : ".srt, .ass, .vtt", `<input type="file" id="wfj" accept="${subs}" hidden>`)}
         ${tile(W.en.length, "A", "English", W.en.length ? "added" : "optional", `<input type="file" id="wfe" accept="${subs}" hidden>`)}</div>
       ${mu && W.url && !W.jp.length ? `<div class="note small">An audiobook or a graded reader's narration (like Tadoku's)? <a href="#reader">Reader → Books with audio</a> shows its pages and turns them with the audio.</div>` : ""}
       ${mu ? `<details class="wpaste"><summary class="small">Paste lyrics instead</summary><textarea id="wptxt" class="jp" rows="6" placeholder="Paste the lyrics here, one line per line (with or without [00:12.34] timings)"></textarea>
         <div class="bar"><button class="btn sm" data-wp="jp">Use as Japanese lyrics</button><button class="btn ghost sm" data-wp="en">Use as English translation</button></div></details>` : `<details class="wpaste wfind" ${W.url || W.jp.length ? "" : "open"}><summary class="small">Where to find videos and subtitles</summary>${watchFindHTML()}</details>`}
     </details>
-    ${mu && W.url ? `<div class="wart"><div class="wdisc" aria-hidden="true"><span>♪</span></div><div class="wart-t"><b class="jp">${esc(title)}</b><span class="small muted">${W.jp.length ? `${W.jp.length} lines${W.en.length ? " · English" : ""}` : "add the lyrics to read along"}</span></div></div>` : ""}
+    <div class="wpin">${mu && W.url ? `<div class="wart"><div class="wdisc" aria-hidden="true"><span>♪</span></div><div class="wart-t"><b class="jp">${esc(title)}</b><span class="small muted">${W.jp.length ? `${W.jp.length} lines${W.en.length ? " · English" : ""}` : "add the lyrics to read along"}</span></div></div>` : ""}
     <video id="wvid" class="wvid ${mu ? "audio" : ""}" ${mu ? "" : "controls"} playsinline ${W.url ? `src="${W.url}"` : "hidden"}></video>
     ${W.url ? `<div class="wbar">${mu ? `<div class="wseek"><span id="wt0">0:00</span><input type="range" id="wseek" min="0" max="1000" value="0" aria-label="Position"><span id="wt1">0:00</span></div>` : ""}
       <div class="wtrans"><button class="wic" data-wc="replay" aria-label="Replay line" title="Replay this line">↺</button><button class="wic" data-wc="prev" aria-label="Previous line" title="Previous line">⏮</button>
-        <button class="wplay" id="wpp" aria-label="Play">▶</button><button class="wic" data-wc="next" aria-label="Next line" title="Next line">⏭</button><button class="wic wspd" id="wspd" title="Speed (tap to change)">1×</button></div></div>` : ""}
+        <button class="wplay" id="wpp" aria-label="Play">▶</button><button class="wic" data-wc="next" aria-label="Next line" title="Next line">⏭</button><button class="wic wspd" id="wspd" title="Speed (tap to change)">1×</button></div></div>` : ""}</div>
     ${syncing ? `<div class="wtap"><div class="small"><b>These ${mu ? "lyrics" : "lines"} have no timings yet.</b> <b>Auto-time</b> listens to the ${mu ? "song" : "video"} and places every line in a few seconds; then just watch, and if a line is off, tap it the moment you hear it start: it and every line after it move together.</div>
       <div class="wctl"><button class="btn wtap-go" data-ws="auto">✨ Auto-time</button></div>
       <details class="small"><summary class="muted">Or time them by hand</summary><div class="wctl"><button class="btn sm" data-ws="mark">● Line starts <span id="wsn"></span></button><button class="btn ghost sm" data-ws="undo">↶ Undo</button></div><span class="muted">Play, and tap the moment each highlighted line begins.</span></details></div>` : ""}
@@ -5001,8 +5017,14 @@ VIEWS.watch = () => {
       ${wTimed() ? `<button class="pill sm" data-ws="redo" title="Clear the timings and tap along again">Re-time by tapping</button>${mu ? `<button class="pill sm" data-ws="lrc" title="Save the timed lyrics as an .lrc file">Save .lrc</button>` : ""}` : ""}</div></div></details>
     <div id="wkw"></div><div id="wlines" class="wlines"></div></section><div id="wsheet" class="wsheet" role="dialog" aria-label="Word details"></div>`;
   const v = $("#wvid"), box = $("#wlines");
-  const stat = t => ($("#wstat").textContent = t || [W.name || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
-  const fit = () => { const nav = $("nav"), nb = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0; box.style.height = Math.max(260, innerHeight - box.getBoundingClientRect().top - window.scrollY - nb - 14) + "px"; };
+  const stat = t => ($("#wstat").textContent = t || [W.name && wFile() || (W.sub && !W.url ? `${W.sub}: pick the ${mu ? "song" : "video"} again` : ""), W.jp.length && `${W.jp.length} lines`].filter(Boolean).join(" · "));
+  const fit = () => {
+    if (!box.isConnected) return;
+    const nav = $("nav"), nb = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0, top = $(".top"), pin = $(".wpin");
+    const stuck = wPhone() && pin ? (top ? top.offsetHeight : 0) + pin.offsetHeight : 0; // phones: the player stays pinned under the header, the lines get what is left above the tab bar
+    document.documentElement.style.setProperty("--wtop", (top ? top.offsetHeight : 0) + "px");
+    box.style.height = Math.max(stuck ? 150 : 260, stuck ? innerHeight - stuck - nb - 16 : innerHeight - box.getBoundingClientRect().top - window.scrollY - nb - 14) + "px";
+  };
   const useText = (txt, key, name) => {
     let cues = SUBS.parse(txt); // timed: .srt/.vtt/.ass/.lrc
     if (!cues.length && (mu || /\.(txt|lrc)$/i.test(name))) cues = SUBS.plain(txt); // plain lyrics: timed later by tapping along
@@ -5039,6 +5061,10 @@ VIEWS.watch = () => {
     $$(".wl.on", box).forEach(e => e.classList.remove("on"));
     const el = i >= 0 && box.querySelector(`[data-i="${i}"]`);
     if (el) { el.classList.add("on"); box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: "smooth" }); }
+    if (el && wPhone() && !v.paused && Date.now() - wUserAt > 8000 && document.activeElement !== $("#wdin")) { // the line list runs under the tab bar: bring it up under the pinned player (it is sized to fit there)
+      const top = $(".top"), pin = $(".wpin"), want = (top ? top.offsetHeight : 0) + (pin ? pin.offsetHeight : 0) + 6, r = box.getBoundingClientRect(), nav = $("nav"), nb = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0;
+      if (r.bottom > innerHeight - nb + 4 || r.top < want - 2) window.scrollBy({ top: r.top - want, behavior: "smooth" });
+    }
   };
   const tick = () => { if (!v.isConnected) return; update(); if (!v.paused) requestAnimationFrame(tick); };
   v.addEventListener("play", tick); v.addEventListener("seeked", update);
@@ -5104,7 +5130,7 @@ VIEWS.watch = () => {
       wSave(); if (W.url) v.currentTime = Math.max(0, back + W.off - 2); syncUI();
     }
     if (c === "redo" && confirm("Clear the timings and time the lines again by tapping along?")) { W.jp.forEach(x => (x.s = x.e = null)); W.off = 0; wSave(); v.pause(); v.currentTime = 0; VIEWS.watch(); }
-    if (c === "lrc") saveText((W.sub || W.name || "lyrics").replace(/\.[^.]+$/, "") + ".lrc", SUBS.toLRC(W.jp.map(x => ({ ...x, s: Math.max(0, x.s + W.off), e: Math.max(0, x.e + W.off) }))));
+    if (c === "lrc") saveText((W.sub || wFile() || "lyrics").replace(/\.[^.]+$/, "") + ".lrc", SUBS.toLRC(W.jp.map(x => ({ ...x, s: Math.max(0, x.s + W.off), e: Math.max(0, x.e + W.off) }))));
   }));
   // Shadowing: hear the line, then say it while it records, then hear yourself and the original again
   const shadow = async i => {
@@ -5136,7 +5162,9 @@ VIEWS.watch = () => {
     inp.addEventListener("input", () => ($("#wdprev").textContent = IME.toKana(inp.value)));
     inp.addEventListener("keydown", ev => {
       if (ev.key !== "Enter" || !inp.value.trim()) return; ev.preventDefault();
-      const got = SAY.norm(IME.toKana(inp.value)), want = SAY.norm(target), sc = Math.round(SAY.similar(got, want) * 100), ok = sc >= 85;
+      // particles: typing は/へ/を the way they sound (wa, e, o) is not a listening mistake
+      const pn = s => SAY.norm(s).replace(/は/g, "わ").replace(/へ/g, "え").replace(/を/g, "お");
+      const got = pn(IME.toKana(inp.value)), want = pn(target), sc = Math.round(SAY.similar(got, want) * 100), ok = sc >= 85;
       drillLog("dict", ok, "listen:show");
       $("#wdres").innerHTML = `<div class="ans ${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"} ${sc}% match</div><div class="jp">${esc(cue.t)}</div><div class="jp small muted">${esc(target)}</div>`;
       const el = box.querySelector(`[data-i="${i}"]`); if (el) el.classList.add("rev");
@@ -5161,6 +5189,9 @@ VIEWS.watch = () => {
   });
 
   KW_REFRESH = () => { const y = box.scrollTop; wLines(); wOpts(); box.scrollTop = y; if (W.cur >= 0) { const el = box.querySelector(`[data-i="${W.cur}"]`); if (el) el.classList.add("on"); } };
+  if (!window.__wUser) { window.__wUser = 1; ["wheel", "touchmove", "keydown"].forEach(ev => addEventListener(ev, () => { wUserAt = Date.now(); }, { passive: true })); }
+  window.onresize = fit;
+  if (window.ResizeObserver && $(".wpin")) new ResizeObserver(() => fit()).observe($(".wpin")); // the pinned player can change height (artwork, subtitles loading)
   wLines(); wOpts(); stat(); fit(); if (syncing) syncUI();
   if (!WNLP) {
     stat("Loading dictionary…");
@@ -6109,7 +6140,7 @@ VIEWS.book = async id => {
 // Installable app (manifest + offline cache) only when served over http(s); a file:// page can't use either
 if (/^https?:/.test(location.protocol)) {
   const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest"; document.head.appendChild(l);
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
+  if ("serviceWorker" in navigator && !window.AndroidApp) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e.message));
 }
 streakUpkeep();
 takeShared();

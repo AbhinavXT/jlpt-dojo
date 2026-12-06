@@ -650,6 +650,9 @@ const ALIGN = (() => {
   // the group's text, a line starting mid-speech (no pause before it), a pause inside a line, and speech left without a
   // line (an opening song, say). The cheapest plan wins; lines inside a group share its speech by length.
   const COST = { mid: 0.4, gap: 0.15, skip: 0.6, skip0: 0.3 };
+  // Unbroken sound much longer than one subtitle line is probably music (an opening or ending song): skipping it costs
+  // no more than skipping 5 s, and it is left out of the speaking-rate estimate (unless it is most of the file).
+  const LONG = { skip: 5, rate: 8 };
   function plan(w, segs, rate) {
     const K = w.length, M = segs.length, Lmax = Math.max(4, Math.ceil(K / M) + 2), Gmax = Math.max(8, Math.ceil(M / K) + 4);
     const sp = [0]; segs.forEach((g, j) => sp.push(sp[j] + g[1] - g[0]));
@@ -658,7 +661,7 @@ const ALIGN = (() => {
     f[0][0] = 0;
     for (let i = 0; i <= K; i++) for (let j = 0; j <= M; j++) {
       const c = f[i][j]; if (c === Infinity) continue;
-      if (j < M) { const x = c + COST.skip0 + COST.skip * (segs[j][1] - segs[j][0]); if (x < f[i][j + 1]) { f[i][j + 1] = x; back[i][j + 1] = [i, j, 0]; } }
+      if (j < M) { const x = c + COST.skip0 + COST.skip * Math.min(LONG.skip, segs[j][1] - segs[j][0]); if (x < f[i][j + 1]) { f[i][j + 1] = x; back[i][j + 1] = [i, j, 0]; } }
       for (let a = 1; a <= Lmax && i + a <= K; a++) {
         const exp = rate * (cw[i + a] - cw[i]);
         for (let b = 1; b <= Gmax && j + b <= M; b++) {
@@ -676,7 +679,8 @@ const ALIGN = (() => {
     if (!lines.length) return [];
     if (!segs.length) segs = [[0, dur]];
     const w = lines.map(weight), Wt = w.reduce((a, b) => a + b, 0), clamp = r => Math.min(song ? 1.2 : 0.35, Math.max(song ? 0.12 : 0.08, r));
-    let P = plan(w, segs, clamp(segs.reduce((a, g) => a + g[1] - g[0], 0) / Wt));
+    const all = segs.reduce((a, g) => a + g[1] - g[0], 0), brief = segs.reduce((a, g) => a + (g[1] - g[0] <= LONG.rate ? g[1] - g[0] : 0), 0);
+    let P = plan(w, segs, clamp((brief >= 0.3 * all ? brief : all) / Wt));
     if (P) { const P2 = plan(w, segs, clamp(P.used / Wt)); if (P2) P = P2; } // second pass with the speaking rate actually used
     if (!P) P = { groups: [[0, lines.length, 0, segs.length]] };
     const out = new Array(lines.length);

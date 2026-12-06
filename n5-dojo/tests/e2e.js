@@ -472,6 +472,20 @@ const errs = [];
     await q.goto(URL + "#drills/write");
     const lay = await q.evaluate(() => { const c = document.querySelector(".wpad canvas").getBoundingClientRect(); return [...document.querySelectorAll(".wpad svg")].map(s => { const st = getComputedStyle(s), r = s.getBoundingClientRect(); return Math.abs(r.left - c.left) + Math.abs(r.width - c.width) + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + parseFloat(st.borderLeftWidth); }); });
     if (!lay.length || lay.some(x => x > 0.5)) throw new Error("writing-pad layers must sit exactly on the canvas: " + lay);
+    // Watch on a phone: scrolled down to the lines, the player is still in view and the active line sits above the tab bar
+    {
+      const sr = 8000, n = sr * 30, tone = Buffer.alloc(44 + n * 2); tone.write("RIFF", 0); tone.writeUInt32LE(36 + n * 2, 4); tone.write("WAVEfmt ", 8); tone.writeUInt32LE(16, 16); tone.writeUInt16LE(1, 20); tone.writeUInt16LE(1, 22); tone.writeUInt32LE(sr, 24); tone.writeUInt32LE(sr * 2, 28); tone.writeUInt16LE(2, 32); tone.writeUInt16LE(16, 34); tone.write("data", 36); tone.writeUInt32LE(n * 2, 40);
+      const lines = Array.from({ length: 12 }, (_, i) => `${i + 1}\n00:00:${String(i * 2).padStart(2, "0")},000 --> 00:00:${String(i * 2 + 1).padStart(2, "0")},500\n行${i + 1}です。\n`).join("\n");
+      await q.goto(URL + "#watch"); await q.setInputFiles("#wfv", { name: "1000000028.wav", mimeType: "audio/wav", buffer: tone }); await q.waitForTimeout(200);
+      await q.setInputFiles("#wfj", { name: "Show ep1.srt", mimeType: "text/plain", buffer: Buffer.from(lines) }); await q.waitForTimeout(400);
+      if (!/Show ep1/.test(await q.textContent(".wnow b"))) throw new Error("digit-only video name should fall back to the subtitle name");
+      await q.evaluate(() => { const v = document.querySelector("#wvid"); v.currentTime = 9; v.dispatchEvent(new Event("timeupdate")); window.scrollTo(0, document.body.scrollHeight); });
+      await q.waitForTimeout(400);
+      const g = await q.evaluate(() => { const nb = document.querySelector("nav").getBoundingClientRect().top, pin = document.querySelector(".wpin").getBoundingClientRect(), box = document.querySelector("#wlines").getBoundingClientRect(), on = document.querySelector(".wl.on"); return { nb, pinTop: pin.top, pinBottom: pin.bottom, boxBottom: box.bottom, on: on ? on.getBoundingClientRect().bottom : null }; });
+      if (g.pinBottom <= 0 || g.pinTop < 0 || g.pinTop > 120) throw new Error("watch on phone: player should stay pinned in view: " + JSON.stringify(g));
+      if (g.boxBottom > g.nb + 1) throw new Error("watch on phone: line list runs under the tab bar: " + JSON.stringify(g));
+      if (g.on === null || g.on > g.nb) throw new Error("watch on phone: active line should be above the tab bar: " + JSON.stringify(g));
+    }
     await m.close(); log("phone layout: no page wider than 360px; writing-pad guide and ink line up with the canvas");
   }
   console.log("\nE2E: all checks passed, no page errors");

@@ -524,3 +524,11 @@ select{text-overflow:ellipsis}
 .wlines.fixing .wl{cursor:crosshair;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mid) 45%,transparent)}
 .wlines.fixing .wl:active{background:color-mix(in srgb,var(--mid) 18%,var(--surface))}
 .wtap details{margin-top:8px}.wtap details summary{cursor:pointer}
+
+/* Watch on phones: the player stays pinned under the header while the learner reads the lines; "You know N%" moves below them */
+@media (max-width:640px){
+  .wcard{display:flex;flex-direction:column}
+  .wpin{position:sticky;top:var(--wtop,48px);z-index:4;background:var(--surface);padding:4px 0 6px;margin:0 0 4px;box-shadow:0 0 0 12px var(--surface)}
+  .wpin .wvid{max-height:30vh}
+  #wkw{order:2}
+}
