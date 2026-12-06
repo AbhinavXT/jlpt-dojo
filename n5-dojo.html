@@ -790,7 +790,28 @@ const CONJ = (() => {
   const TE = { う: "って", つ: "って", る: "って", む: "んで", ぶ: "んで", ぬ: "んで", く: "いて", ぐ: "いで", す: "して" };
   const stemU = (v, col) => v.slice(0, -1) + ROW[v.slice(-1)][col];
   /** cls: 'ru' | 'u' | 'suru' | 'kuru' | 'iku' | 'aru'. v is the dictionary form in kana (compounds like べんきょうする allowed). Returns array of accepted answers (first = canonical) or null if N/A. */
+  // 敬語: the special verbs every N4 learner meets, plus common お〜になる / お〜する verbs. [honorific, humble]; null = not used.
+  const KEIGO = {
+    いく: [["いらっしゃる", "おいでになる"], ["まいる", "うかがう"]], くる: [["いらっしゃる", "おいでになる", "みえる"], ["まいる", "うかがう"]], いる: [["いらっしゃる", "おいでになる"], ["おる"]],
+    たべる: [["めしあがる"], ["いただく"]], のむ: [["めしあがる"], ["いただく"]], いう: [["おっしゃる"], ["もうす", "もうしあげる"]], する: [["なさる"], ["いたす"]],
+    みる: [["ごらんになる"], ["はいけんする"]], しる: [["ごぞんじだ", "ごぞんじです"], ["ぞんじる", "ぞんじあげる", "ぞんじておる"]], くれる: [["くださる"], null], もらう: [null, ["いただく"]],
+    あげる: [null, ["さしあげる"]], あう: [["おあいになる"], ["おめにかかる"]], きく: [["おききになる"], ["うかがう", "おききする"]], たずねる: [["おたずねになる"], ["うかがう", "おたずねする"]],
+    ねる: [["おやすみになる"], null], きる: [["おめしになる"], null], みせる: [["おみせになる"], ["おめにかける", "おみせする"]], かえる: [["おかえりになる"], null], でかける: [["おでかけになる"], null],
+    よむ: 1, かく: 1, まつ: 1, かす: 1, もつ: 1, つかう: 1, てつだう: 1, おくる: 1, とどける: 1, はなす: 1, おしえる: 1, しらべる: 1, よぶ: 1, わたす: 1, はらう: 1, つたえる: 1, むかえる: 1, かりる: 1
+  };
+  function keigo(v, cls, form) {
+    const k = form === "hon" ? 0 : 1;
+    if (cls === "suru" && v !== "する") { const p = v.slice(0, -2); return k ? [p + "いたす", "ご" + p + "する", "ご" + p + "いたす"] : [p + "なさる", "ご" + p + "なさる", "ご" + p + "になる"]; }
+    const e = KEIGO[v]; if (!e) return null;
+    if (e === 1) { const st = verb(v, cls, "masu")[0].slice(0, -2); return ["お" + st + (k ? "する" : "になる")]; }
+    return e[k];
+  }
   function verb(v, cls, form) {
+    if (form === "hon" || form === "hum") return keigo(v, cls, form);
+    if (cls === "aru" && ["cpass", "imp", "proh"].includes(form)) return null;
+    if (form === "proh") return [v + "な"];
+    if (form === "cpass") { const c = verb(v, cls, "caus"); if (!c) return null; const out = [c[0].slice(0, -1) + "られる"]; if (cls === "u" && !v.endsWith("す")) out.push(stemU(v, 0) + "される"); return out; }
+    if (form === "imp") { if (cls === "suru") return [v.slice(0, -2) + "しろ", v.slice(0, -2) + "せよ"]; if (cls === "kuru") return [v.slice(0, -2) + "こい"]; if (v === "くれる") return ["くれ"]; if (cls === "ru") return [v.slice(0, -1) + "ろ"]; return [stemU(v, 3)]; }
     if (cls === "suru") { const p = v.slice(0, -2); const m = { masu: "します", masen: "しません", mashita: "しました", masendeshita: "しませんでした", te: "して", ta: "した", nai: "しない", nakatta: "しなかった", pot: "できる", vol: "しよう", ba: "すれば", pass: "される", caus: "させる", tara: "したら", dict: "する", want: "したい" }[form]; return m ? [p + m] : null; }
     if (cls === "kuru") { const p = v.slice(0, -2); const m = { masu: "きます", masen: "きません", mashita: "きました", masendeshita: "きませんでした", te: "きて", ta: "きた", nai: "こない", nakatta: "こなかった", pot: ["こられる", "これる"], vol: "こよう", ba: "くれば", pass: "こられる", caus: "こさせる", tara: "きたら", dict: "くる", want: "きたい" }[form]; return m ? [].concat(m).map(x => p + x) : null; }
     const ru = cls === "ru";
@@ -832,7 +853,9 @@ const CONJ = (() => {
   const VFORMS = { // [label, level]
     masu: ["polite ～ます", 5], masen: ["polite negative ～ません", 5], mashita: ["polite past ～ました", 5], masendeshita: ["polite past negative ～ませんでした", 5],
     te: ["て-form", 5], ta: ["た-form (plain past)", 5], nai: ["ない-form (plain negative)", 5], nakatta: ["plain past negative ～なかった", 5], want: ["want to ～たい", 5],
-    pot: ["potential (can do)", 4], vol: ["volitional (let's / I'll)", 4], ba: ["conditional ～ば", 4], tara: ["conditional ～たら", 4], pass: ["passive ～られる", 4], caus: ["causative ～させる", 4]
+    pot: ["potential (can do)", 4], vol: ["volitional (let's / I'll)", 4], ba: ["conditional ～ば", 4], tara: ["conditional ～たら", 4], pass: ["passive ～られる", 4], caus: ["causative ～させる", 4],
+    cpass: ["causative-passive ～させられる (made to do)", 4], imp: ["command form (命令形)", 4], proh: ["prohibition ～な (don't!)", 4],
+    hon: ["honorific 尊敬語 (what a superior does)", 4], hum: ["humble 謙譲語 (what I do, for a superior)", 4]
   };
   const AFORMS = { polite: ["polite ～です", 5], neg: ["plain negative", 5], negpol: ["polite negative", 5], past: ["plain past", 5], pastpol: ["polite past", 5], pastneg: ["plain past negative", 5], te: ["て-form (and…)", 5], adv: ["adverb (～く / ～に)", 5], naru: ["become ～なる", 5] };
   return { verb, adj, VFORMS, AFORMS };
@@ -1966,6 +1989,41 @@ READINGS.push(
  q:[["日本の電車は何で有名ですか。","時間が正確なこと","安いこと","込んでいないこと","速いこと"],["外国から来た人はどうして驚くそうですか。","車内が静かすぎるから","電車が遅れるから","座れないから","アナウンスが多いから"]]}
 );
 
+// N4 passages in the exam's formats: short notes and emails (短文), a longer essay (中文) and notices to search (情報検索).
+// Written for this app. Furigana markup [漢字|かんじ] is shown on tap. Appended to READINGS.
+READINGS.push(
+{lv:4, t:"メモ：田中さんへ", text:"[田中|たなか]さんへ　[午後|ごご]、ABC[会社|がいしゃ]の[森|もり]さんから[電話|でんわ]がありました。[来週|らいしゅう]の[打|う]ち[合|あ]わせを[月曜日|げつようび]から[水曜日|すいようび]に[変|か]えてほしいそうです。[時間|じかん]は[同|おな]じ[二時|にじ]です。[水曜日|すいようび]で[大丈夫|だいじょうぶ]かどうか、きょうの[五時|ごじ]までに[森|もり]さんに[電話|でんわ]してください。[私|わたし]は[三時|さんじ]から[外|そと]に[出|で]ます。　[山本|やまもと]",
+ en:"To Tanaka: Mr./Ms. Mori from ABC Company called this afternoon. They'd like to move next week's meeting from Monday to Wednesday, same time, 2:00. Please call Mori by 5 today to say whether Wednesday is OK. I'm out from 3. Yamamoto",
+ q:[["田中さんはきょう何をしなければなりませんか。","五時までに森さんに電話する","水曜日に打ち合わせをする","三時に山本さんと出かける","月曜日に森さんの会社へ行く"],["打ち合わせはいつに変わりそうですか。","水曜日の二時","月曜日の二時","水曜日の五時","月曜日の三時"]]},
+{lv:4, t:"メール：先生へのお礼", text:"[鈴木|すずき][先生|せんせい]　[先週|せんしゅう]は[推薦状|すいせんじょう]を[書|か]いていただき、ありがとうございました。おかげさまで、[昨日|きのう]、[第一|だいいち][希望|きぼう]の[会社|かいしゃ]から[合格|ごうかく]の[連絡|れんらく]をいただきました。[四月|しがつ]から[東京|とうきょう]で[働|はたら]くことになります。[引|ひ]っ[越|こ]しの[前|まえ]に、ぜひ[一度|いちど]ごあいさつにうかがいたいのですが、[来週|らいしゅう]、[先生|せんせい]のご[都合|つごう]のいい[日|ひ]を[教|おし]えていただけないでしょうか。　リン",
+ en:"Professor Suzuki, thank you for writing a recommendation letter last week. Thanks to you, yesterday I heard I was accepted by my first-choice company. From April I'll work in Tokyo. Before I move I'd like to visit you once to thank you in person. Could you tell me which day next week suits you? Lin",
+ q:[["リンさんはどうしてこのメールを書きましたか。","お礼を言って、会いに行く日を聞くため","推薦状を書いてもらうため","会社の試験の日を知らせるため","引っ越しを手伝ってもらうため"],["リンさんは四月から何をしますか。","東京の会社で働く","大学で勉強する","先生の研究室で働く","国へ帰る"]]},
+{lv:4, t:"お知らせ：プールの利用", text:"[市民|しみん]プールのお[知|し]らせ　[七月|しちがつ][一日|ついたち]から[八月|はちがつ][三十一日|さんじゅういちにち]まで、[毎日|まいにち][午前|ごぜん][九時|くじ]から[午後|ごご][八時|はちじ]まで[開|あ]いています。ただし、[月曜日|げつようび]は[午後|ごご][一時|いちじ]からです。[料金|りょうきん]は、おとな[四百円|よんひゃくえん]、[中学生|ちゅうがくせい]までの[子|こ]ども[二百円|にひゃくえん]です。[小学生|しょうがくせい]は、おとなといっしょでなければ[入|はい]れません。[帽子|ぼうし]をかぶらない[人|ひと]はプールに[入|はい]れませんので、[忘|わす]れないでください。",
+ en:"City pool notice: open daily 1 July to 31 August, 9 a.m. to 8 p.m., but from 1 p.m. on Mondays. Adults 400 yen, children up to junior high 200 yen. Primary school children must come with an adult. You can't swim without a swimming cap, so don't forget it.",
+ q:[["小学生の子どもが一人でプールに行きました。どうなりますか。","入れない","二百円で入れる","四百円で入れる","午後一時から入れる"],["おとな二人と中学生一人で月曜日の午前十時に行きました。どうなりますか。","まだ開いていない","千円払う","八百円払う","帽子がいらない"]]},
+{lv:4, t:"お知らせ：日本語教室", text:"[日本語|にほんご][教室|きょうしつ]の[生徒|せいと]を[募集|ぼしゅう]しています。[初級|しょきゅう]クラスは[火曜日|かようび]と[木曜日|もくようび]の[夜|よる][七時|しちじ]から、[中級|ちゅうきゅう]クラスは[土曜日|どようび]の[午前|ごぜん][十時|じゅうじ]からです。[一回|いっかい][九十分|きゅうじゅっぷん]で、[一か月|いっかげつ][二千円|にせんえん]です。[教科書|きょうかしょ]は[教室|きょうしつ]で[貸|か]します。[申|もう]し[込|こ]みは、[市役所|しやくしょ]の[国際課|こくさいか]に[電話|でんわ]するか、[直接|ちょくせつ][来|き]てください。[初|はじ]めての[方|かた]は、[一回目|いっかいめ]は[無料|むりょう]です。",
+ en:"Japanese class is recruiting students. Beginners: Tuesday and Thursday from 7 p.m.; intermediate: Saturday from 10 a.m. Each lesson is 90 minutes; 2,000 yen a month. Textbooks are lent in class. Apply by phoning the city hall international section or visiting in person. Newcomers' first lesson is free.",
+ q:[["会社員のアンナさんは平日の夜しか時間がありません。どのクラスに入れますか。","初級クラス","中級クラス","どちらのクラスも","どのクラスも入れない"],["初めて教室に行く人について、正しいのはどれですか。","最初の一回はお金がいらない","教科書を買わなければならない","市役所に行かなければならない","一か月に四千円払う"]]},
+{lv:4, t:"わたしの町の祭り", text:"わたしの[町|まち]では、[毎年|まいとし][八月|はちがつ]に[大|おお]きな[祭|まつ]りがあります。[祭|まつ]りの[日|ひ]には、[町|まち]の[人|ひと]がみんな[浴衣|ゆかた]を[着|き]て、[駅|えき]から[神社|じんじゃ]まで[歩|ある]きます。[子|こ]どものころ、わたしはこの[祭|まつ]りがあまり[好|す]きではありませんでした。[人|ひと]が[多|おお]すぎて、[母|はは]とはぐれてしまったことがあるからです。でも、[去年|きょねん]、[外国|がいこく]から[来|き]た[友|とも]だちを[連|つ]れて[行|い]ったとき、[友|とも]だちがとても[喜|よろこ]んでくれました。[友|とも]だちは「[町|まち]の[人|ひと]が[一|ひと]つになっているのがすばらしい」と[言|い]いました。それを[聞|き]いて、わたしは[初|はじ]めて、[自分|じぶん]の[町|まち]の[祭|まつ]りをいいと[思|おも]いました。[今年|ことし]は、わたしも[祭|まつ]りの[準備|じゅんび]を[手伝|てつだ]うつもりです。",
+ en:"My town has a big festival every August; everyone wears yukata and walks from the station to the shrine. As a child I didn't like it much: there were too many people and I once got separated from my mother. But last year I took a friend from abroad, who loved it and said it was wonderful how the town became one. Hearing that, for the first time I thought my town's festival was good. This year I plan to help prepare it.",
+ q:[["子どものころ、この人はどうして祭りが好きではありませんでしたか。","人が多くて、母とはぐれたことがあったから","浴衣を着るのがいやだったから","神社が遠かったから","友だちがいなかったから"],["この人の気持ちが変わったのはどうしてですか。","友だちが祭りをほめてくれたから","祭りの準備を手伝ったから","大人になって人が少なくなったから","外国の祭りを見たから"],["この人は今年何をするつもりですか。","祭りの準備を手伝う","外国へ行く","友だちを祭りに連れて行く","浴衣を買う"]]},
+{lv:4, t:"メール：パーティーの変更", text:"みなさん　[土曜日|どようび]の[田村|たむら]さんの[送別会|そうべつかい]のことです。[予約|よやく]していたレストランが、[急|きゅう]に[工事|こうじ]をすることになったので、[場所|ばしょ]を[駅前|えきまえ]の「さくら」に[変|か]えました。[時間|じかん]は[前|まえ]と[同|おな]じ[六時|ろくじ]からです。[会費|かいひ]は[一人|ひとり][四千円|よんせんえん]から[三千五百円|さんぜんごひゃくえん]になりました。[田村|たむら]さんへのプレゼントのお[金|かね]は、[金曜日|きんようび]までに[私|わたし]に[渡|わた]してください。　[中川|なかがわ]",
+ en:"Everyone: about Saturday's farewell party for Tamura. The restaurant we booked is suddenly closing for construction, so I've moved it to Sakura in front of the station. Same time, from 6. The fee is now 3,500 yen instead of 4,000. Please give me the money for Tamura's present by Friday. Nakagawa",
+ q:[["送別会について、変わったのはどれですか。","場所と会費","時間と場所","日と会費","時間と会費"],["このメールを読んだ人は、金曜日までに何をしますか。","プレゼントのお金を中川さんに渡す","レストランを予約する","三千五百円を払う","田村さんにプレゼントを渡す"]]},
+{lv:4, t:"日記：初めての料理教室", text:"きょう、[初|はじ]めて[料理|りょうり][教室|きょうしつ]に[行|い]った。[一人|ひとり]で[住|す]むようになってから、[毎日|まいにち]コンビニのお[弁当|べんとう]ばかり[食|た]べていたので、[体|からだ]によくないと[思|おも]ったからだ。きょうは[肉|にく]じゃがを[作|つく]った。[先生|せんせい]に「[野菜|やさい]はもっと[大|おお]きく[切|き]ったほうがいいですよ」と[言|い]われたが、できた[肉|にく]じゃがはなかなかおいしかった。[同|おな]じグループの[人|ひと]たちとも[友|とも]だちになれた。[来週|らいしゅう]は[魚|さかな]の[料理|りょうり]を[習|なら]うそうだ。[魚|さかな]は[苦手|にがて]だが、がんばってみようと[思|おも]う。",
+ en:"Diary: Today I went to a cooking class for the first time. Since living alone I'd been eating convenience-store lunches every day and thought it was bad for me. We made nikujaga. The teacher said I should cut the vegetables bigger, but it came out pretty tasty, and I made friends with people in my group. Next week we learn a fish dish. I'm not good with fish, but I'll give it a try.",
+ q:[["この人はどうして料理教室に行きましたか。","コンビニの弁当ばかりで体によくないと思ったから","友だちを作りたかったから","魚の料理を習いたかったから","先生に誘われたから"],["先生はこの人に何と言いましたか。","野菜を大きく切ったほうがいい","肉じゃがはおいしい","魚を食べたほうがいい","一人で住まないほうがいい"]]},
+{lv:4, t:"案内：バスの時刻表", text:"[青山|あおやま][駅|えき][前|まえ]から[市立|しりつ][病院|びょういん]へ[行|い]くバスの[案内|あんない]です。[一番|いちばん]のバスは[七時|しちじ]から[十九時|じゅうくじ]まで、[二十分|にじゅっぷん]ごとに[出|で]ます。[病院|びょういん]まで[二十五分|にじゅうごふん]かかります。[五番|ごばん]のバスは[急行|きゅうこう]で、[病院|びょういん]まで[十五分|じゅうごふん]ですが、[朝|あさ][八時|はちじ]と[九時|くじ]の[二本|にほん]だけです。[土曜日|どようび]と[日曜日|にちようび]は、[五番|ごばん]のバスはありません。[料金|りょうきん]はどちらも[二百三十円|にひゃくさんじゅうえん]です。",
+ en:"Buses from Aoyama Station to City Hospital: bus 1 runs every 20 minutes from 7:00 to 19:00 and takes 25 minutes. Bus 5 is an express, 15 minutes, but only twice: 8:00 and 9:00. No bus 5 on Saturday and Sunday. Both cost 230 yen.",
+ q:[["火曜日、九時二十分までに病院に着きたいです。何番のバスにいちばん遅く乗れば間に合いますか。","九時の五番のバス","八時の五番のバス","八時四十分の一番のバス","九時の一番のバス"],["日曜日に病院へ行く人について、正しいのはどれですか。","一番のバスに乗る","五番のバスに乗る","バスに乗れない","料金が安くなる"]]},
+{lv:4, t:"手紙：ホームステイの家族へ", text:"[山口|やまぐち]さんのご[家族|かぞく]のみなさま　[日本|にほん]を[出|で]てから、もう[一か月|いっかげつ]になります。お[元気|げんき]ですか。ホームステイの[間|あいだ]は、[本当|ほんとう]にお[世話|せわ]になりました。お[母|かあ]さんが[毎朝|まいあさ][作|つく]ってくださった[朝|あさ]ご[飯|はん]の[味|あじ]が、今でも[忘|わす]れられません。こちらに[帰|かえ]ってから、[日本料理|にほんりょうり]の[店|みせ]で[働|はたら]き[始|はじ]めました。[来年|らいねん]の[春|はる]、また[日本|にほん]へ[行|い]く[予定|よてい]です。そのときは、ぜひお[会|あ]いしたいです。　マリア",
+ en:"Dear Yamaguchi family: it's been a month since I left Japan. How are you? Thank you so much for everything during my homestay. I still can't forget the taste of the breakfast Mother made every morning. Since coming home I've started working in a Japanese restaurant. I plan to visit Japan again next spring and would love to see you then. Maria",
+ q:[["マリアさんは今、何をしていますか。","日本料理の店で働いている","日本でホームステイをしている","山口さんの家で朝ご飯を作っている","日本語の学校に通っている"],["この手紙でマリアさんがいちばん伝えたいことは何ですか。","お世話になったお礼と、また会いたいこと","日本料理の作り方","来年の春に結婚すること","仕事が大変なこと"]]},
+{lv:4, t:"スマホと睡眠", text:"[最近|さいきん]、[寝|ね]る[前|まえ]にスマートフォンを[使|つか]う[人|ひと]が[増|ふ]えています。ある[調査|ちょうさ]によると、[大学生|だいがくせい]の[八割|はちわり]が、ベッドに[入|はい]ってからもスマートフォンを[見|み]ているそうです。しかし、[画面|がめん]の[明|あか]るい[光|ひかり]を[見|み]ると、[頭|あたま]が「まだ[昼|ひる]だ」と[思|おも]ってしまい、なかなか[眠|ねむ]れなくなります。よく[眠|ねむ]れないと、[次|つぎ]の[日|ひ]に[授業|じゅぎょう]や[仕事|しごと]に[集中|しゅうちゅう]できません。[医者|いしゃ]は、[寝|ね]る[一時間|いちじかん][前|まえ]にはスマートフォンを[使|つか]うのをやめて、[本|ほん]を[読|よ]んだり[音楽|おんがく]を[聞|き]いたりするようにすすめています。",
+ en:"Recently more people use smartphones before sleep. One survey says 80% of university students look at their phones even after getting into bed. But the bright screen makes the brain think it's still daytime, so it's hard to fall asleep, and without good sleep you can't concentrate on classes or work the next day. Doctors recommend stopping phone use an hour before bed and reading or listening to music instead.",
+ q:[["スマートフォンを見るとなかなか眠れなくなるのはどうしてですか。","明るい光で頭がまだ昼だと思うから","音がうるさいから","目が痛くなるから","おもしろくてやめられないから"],["医者は何をすすめていますか。","寝る一時間前にスマートフォンをやめること","ベッドで本を読まないこと","毎晩音楽を聞きながら寝ること","大学生はスマートフォンを持たないこと"]]}
+);
+
 // Sentence-ordering (並べ替え / ★) items. Chunks separated by "|", as the JLPT splits them.
 const ORDER_SENTENCES = [
 [5,"わたしは|まいあさ|コーヒーを|のんでから|会社へ|行きます","Every morning I drink coffee and then go to work."],
@@ -2551,6 +2609,78 @@ const LISTENING = {
     { line: ["F", "しつれいします。"], opts: ["どうぞ、お入りください。", "しつれいでした。", "どうもすみません。"] }
   ]
 };
+// JLPT N4-style listening, written for this app: longer conversations, plain/casual speech, keigo and N4 grammar.
+// Same shape as LISTENING (first option is right). The real N4 has 8 + 7 + 5 + 8 questions.
+const LISTENING4 = {
+  task: [
+    { intro: "会社で女の人と男の人が話しています。男の人はこのあと、まず何をしなければなりませんか。", lines: [["F", "山田さん、あしたの会議の資料、もうコピーしましたか。"], ["M", "いえ、まだです。これからします。"], ["F", "あ、その前に、部長に資料を見てもらってください。少し直すところがあるかもしれませんから。"], ["M", "わかりました。じゃあ、部長に見せてから、コピーします。"], ["F", "会議室の予約は私がしておきます。"]],
+      q: "男の人はこのあと、まず何をしなければなりませんか。", opts: ["部長に資料を見せる", "資料をコピーする", "会議室を予約する", "資料を直す"], en: "Before copying, he must show the documents to the manager. She'll book the room." },
+    { intro: "大学で男の学生と女の学生が話しています。女の学生は何を持っていきますか。", lines: [["M", "あしたのキャンプ、寝袋は持ってる？"], ["F", "ううん、持ってない。買わなきゃいけない？"], ["M", "いや、ぼくが二つ持ってるから、貸してあげるよ。"], ["F", "ありがとう。じゃあ、食べ物は？"], ["M", "食べ物はみんなで買うから、いいよ。夜は寒くなるそうだから、セーターだけ持ってきて。"]],
+      q: "女の学生は何を持っていきますか。", opts: ["セーター", "寝袋", "食べ物", "寝袋とセーター"], en: "He'll lend her a sleeping bag; food is bought together; she should bring a sweater." },
+    { intro: "電話で女の人と店の人が話しています。女の人はいつ店に行きますか。", lines: [["F", "もしもし、注文していた本はもう届きましたか。"], ["M", "申し訳ありません、まだなんです。木曜日に届く予定です。"], ["F", "そうですか。木曜日は仕事で行けないんですが、金曜日は何時まで開いていますか。"], ["M", "金曜日は夜八時までです。"], ["F", "じゃあ、金曜日の仕事の帰りに行きます。"]],
+      q: "女の人はいつ店に行きますか。", opts: ["金曜日の夜", "木曜日の夜", "金曜日の朝", "土曜日"], en: "The book arrives Thursday; she can't come then, so she'll go Friday after work (open until 8)." },
+    { intro: "男の人と女の人が話しています。男の人はどうやって空港へ行きますか。", lines: [["M", "あした、空港までタクシーで行こうと思ってるんだ。"], ["F", "タクシーは高いよ。リムジンバスのほうが安いし、楽だよ。"], ["M", "でも、朝六時の飛行機だから、バスはまだ走ってないんだ。"], ["F", "そうか。じゃあ、電車は？"], ["M", "電車も始発じゃ間に合わないから、やっぱりタクシーにするよ。"]],
+      q: "男の人はどうやって空港へ行きますか。", opts: ["タクシー", "リムジンバス", "電車", "友だちの車"], en: "His flight is at 6 a.m.; buses aren't running and the first train is too late, so a taxi." },
+    { intro: "先生が学生に話しています。学生は来週までに何をしますか。", lines: [["F", "来週の授業では、みなさんに日本の町について発表してもらいます。"], ["F", "発表は一人五分です。今週中に、どの町について話すか決めて、私にメールしてください。"], ["F", "資料は発表の日に持ってくればいいです。"]],
+      q: "学生は来週までに何をしますか。", opts: ["話す町を決めて先生にメールする", "五分の発表をする", "資料を作って持ってくる", "日本の町へ行く"], en: "This week: choose a town and email the teacher. Materials come on the day of the talk." },
+    { intro: "家で母親と息子が話しています。息子はこれから何をしますか。", lines: [["F", "ケン、宿題は終わったの？"], ["M", "うん、もう終わったよ。ゲームしてもいい？"], ["F", "その前に、部屋をかたづけなさい。服が全部床に置いてあるじゃない。"], ["M", "えー、ゲームのあとでやるよ。"], ["F", "だめ。先にやりなさい。"], ["M", "はーい。"]],
+      q: "息子はこれから何をしますか。", opts: ["部屋をかたづける", "宿題をする", "ゲームをする", "服を買いに行く"], en: "Homework is done; his mother makes him tidy his room before playing games." },
+    { intro: "駅で男の人と駅員が話しています。男の人はどの電車に乗りますか。", lines: [["M", "すみません、みなと駅へ行きたいんですが、この急行は止まりますか。"], ["F", "いいえ、急行は止まりません。次の各駅停車に乗ってください。"], ["M", "各駅停車は何分に来ますか。"], ["F", "十時十五分です。二番線から出ますよ。"]],
+      q: "男の人はどの電車に乗りますか。", opts: ["十時十五分の各駅停車", "今来ている急行", "十時半の急行", "一番線の各駅停車"], en: "The express doesn't stop there; take the 10:15 local train from platform 2." },
+    { intro: "会社で男の人と女の人が話しています。女の人はお客さんに何を出しますか。", lines: [["M", "鈴木さん、三時にお客様がいらっしゃるので、飲み物を用意してもらえますか。"], ["F", "はい。コーヒーでよろしいですか。"], ["M", "あ、その方はコーヒーを召し上がらないんですよ。日本茶をお願いします。"], ["F", "わかりました。お菓子もお出ししましょうか。"], ["M", "いえ、お菓子はけっこうです。"]],
+      q: "女の人はお客さんに何を出しますか。", opts: ["日本茶", "コーヒー", "日本茶とお菓子", "コーヒーとお菓子"], en: "The guest doesn't drink coffee, so Japanese tea, and no sweets." },
+    { intro: "男の学生と女の学生が話しています。二人はどこで勉強しますか。", lines: [["F", "あした、図書館でいっしょにテストの勉強しない？"], ["M", "いいね。でも、図書館はあした休みだよ。"], ["F", "えっ、そうなの？じゃあ、駅の前の喫茶店は？"], ["M", "あそこはうるさいからなあ。ぼくのうちに来ない？兄の部屋が空いてるから。"], ["F", "じゃあ、そうしよう。"]],
+      q: "二人はどこで勉強しますか。", opts: ["男の学生のうち", "図書館", "駅の前の喫茶店", "女の学生のうち"], en: "The library is closed and the café is noisy, so they'll study at his house." },
+    { intro: "病院で医者と男の人が話しています。男の人は今晩、何をしてはいけませんか。", lines: [["F", "かぜですね。薬を出しますから、食事のあとに飲んでください。"], ["M", "お風呂に入ってもいいですか。"], ["F", "熱がありますから、今晩はやめてください。シャワーも今日はだめです。"], ["M", "お酒は？"], ["F", "もちろん、だめですよ。"]],
+      q: "男の人は今晩、何をしてはいけませんか。", opts: ["お風呂に入ることとお酒を飲むこと", "薬を飲むこと", "ご飯を食べること", "早く寝ること"], en: "No bath or shower tonight (fever), and of course no alcohol. Medicine after meals." }
+  ],
+  point: [
+    { intro: "女の人と男の人が話しています。男の人はどうして遅れましたか。", lines: [["F", "遅かったね。電車が止まってたの？"], ["M", "いや、電車は大丈夫だったんだけど、家を出てから、財布を忘れたことに気がついて。"], ["F", "それで、取りに帰ったんだ。"], ["M", "うん。ごめんね。"]],
+      q: "男の人はどうして遅れましたか。", opts: ["財布を取りに家に帰ったから", "電車が止まったから", "寝坊したから", "道がわからなかったから"], en: "The trains were fine; he realised he'd forgotten his wallet and went back for it." },
+    { intro: "男の人と女の人が話しています。女の人は旅行で何がいちばんよかったと言っていますか。", lines: [["M", "京都旅行、どうだった？"], ["F", "お寺もきれいだったし、料理もおいしかったよ。"], ["M", "へえ、いいなあ。"], ["F", "でも、いちばんよかったのは、旅館の人がとても親切だったことかな。また行きたいと思った。"]],
+      q: "女の人は旅行で何がいちばんよかったと言っていますか。", opts: ["旅館の人が親切だったこと", "お寺がきれいだったこと", "料理がおいしかったこと", "天気がよかったこと"], en: "Temples and food were good, but the best part was how kind the inn staff were." },
+    { intro: "会社で男の人と女の人が話しています。会議は何時に始まりますか。", lines: [["M", "あしたの会議、十時からでしたよね。"], ["F", "それが、部長が午前中に出かけることになって、午後一時からに変わったんです。"], ["M", "一時ですか。昼ご飯のすぐあとですね。"], ["F", "ええ。でも、一時半にお客様が来るので、一時半に変わるかもしれないと言っていました。"], ["M", "じゃあ、決まったら教えてください。"], ["F", "あ、今メールが来ました。やっぱり一時からだそうです。"]],
+      q: "会議は何時に始まりますか。", opts: ["午後一時", "午前十時", "午後一時半", "午前十一時"], en: "Moved from 10 to 1 p.m.; it might have moved to 1:30, but the email confirms 1 p.m." },
+    { intro: "女の学生と男の学生が話しています。男の学生はアルバイトをやめた理由は何だと言っていますか。", lines: [["F", "レストランのアルバイト、やめたんだって？"], ["M", "うん。仕事はおもしろかったし、店長もやさしかったんだけどね。"], ["F", "給料が安かったの？"], ["M", "いや、給料は悪くなかったよ。ただ、夜遅くまでだったから、朝起きられなくて、授業に出られなくなっちゃったんだ。"]],
+      q: "男の学生はアルバイトをやめた理由は何だと言っていますか。", opts: ["夜遅くまでで、授業に出られなくなったから", "仕事がつまらなかったから", "店長がこわかったから", "給料が安かったから"], en: "The pay and boss were fine; working late meant he couldn't get up for classes." },
+    { intro: "男の人と女の人が話しています。女の人のお姉さんはどの人ですか。", lines: [["M", "この写真の中で、お姉さんはどの人？めがねをかけている人？"], ["F", "ううん、それは姉の友だち。姉は髪が長くて、帽子をかぶっている人。"], ["M", "ああ、この背の高い人？"], ["F", "そう、その人。"]],
+      q: "女の人のお姉さんはどの人ですか。", opts: ["髪が長くて帽子をかぶった背の高い人", "めがねをかけた人", "髪が短くて帽子をかぶった人", "めがねをかけた背の高い人"], en: "Not the one in glasses (a friend); her sister is the tall one with long hair and a hat." },
+    { intro: "店で女の人と店の人が話しています。女の人はどうしてこのかばんを買いませんか。", lines: [["F", "このかばん、色もいいし、軽いですね。"], ["M", "はい、とても人気があるんですよ。お値段も三千円です。"], ["F", "安いですね。でも、ちょっと小さいかな。パソコンが入らないと困るんです。"], ["M", "そうですか。こちらは入りませんね。"], ["F", "じゃあ、やめておきます。"]],
+      q: "女の人はどうしてこのかばんを買いませんか。", opts: ["パソコンが入らないから", "色がよくないから", "重いから", "高いから"], en: "Good colour, light and cheap, but a laptop won't fit." },
+    { intro: "ラジオで男の人が話しています。あしたの天気はどうなりますか。", lines: [["M", "きょうは一日中雨でしたが、あしたの朝には雨がやむでしょう。"], ["M", "午後は晴れて、暖かくなりそうです。"], ["M", "ただ、夜からまた風が強くなりますので、気をつけてください。"]],
+      q: "あしたの天気はどうなりますか。", opts: ["朝雨がやんで、午後は晴れる", "一日中雨が降る", "朝から晴れて、夜雨が降る", "午後から雪が降る"], en: "Rain stops by morning, sunny and warm in the afternoon, windy again at night." },
+    { intro: "女の人と男の人が話しています。男の人は週末に何をしましたか。", lines: [["F", "週末は山に登るって言ってたよね。どうだった？"], ["M", "それが、土曜日に雨が降ったから、やめたんだ。"], ["F", "残念だったね。じゃあ、家にいたの？"], ["M", "いや、友だちに誘われて、映画を見に行ったよ。日曜日はずっと寝てた。"]],
+      q: "男の人は週末に何をしましたか。", opts: ["映画を見に行った", "山に登った", "友だちの家に行った", "一日中仕事をした"], en: "Rain cancelled the hike; a friend invited him to a film; he slept on Sunday." },
+    { intro: "会社で男の人と女の人が話しています。女の人は何がいちばん大変だと言っていますか。", lines: [["M", "新しい仕事にはもう慣れましたか。"], ["F", "はい、仕事はだいぶ慣れました。会社の人もみんな親切ですし。"], ["M", "それはよかった。"], ["F", "ただ、家から会社まで一時間半もかかるので、毎朝それがいちばん大変です。"]],
+      q: "女の人は何がいちばん大変だと言っていますか。", opts: ["会社まで遠いこと", "仕事が難しいこと", "会社の人が親切じゃないこと", "朝早く会議があること"], en: "She's used to the work and colleagues are kind; the 90-minute commute is the hardest part." },
+    { intro: "男の学生と先生が話しています。男の学生はいつ先生の研究室に行きますか。", lines: [["M", "先生、レポートのことでご相談したいんですが、いつお時間がありますか。"], ["F", "今日は会議があるので、あしたはどうですか。午後なら大丈夫ですよ。"], ["M", "あしたの午後は授業があるので、午前中はいかがでしょうか。"], ["F", "午前は十一時からなら空いていますよ。"], ["M", "では、十一時にうかがいます。"]],
+      q: "男の学生はいつ先生の研究室に行きますか。", opts: ["あしたの午前十一時", "今日の午後", "あしたの午後", "あさっての十一時"], en: "Today she has a meeting; tomorrow afternoon he has class; they settle on 11 a.m. tomorrow." }
+  ],
+  utter: [
+    { pic: "🏢", sit: "You're leaving the office before your colleagues.", q: "仕事が終わって、先に帰ります。何と言いますか。", opts: ["お先に失礼します。", "お疲れさまでした。", "おじゃまします。"] },
+    { pic: "📞", sit: "You call a company and want to speak to Mr. Tanaka.", q: "会社に電話をかけました。田中さんと話したいです。何と言いますか。", opts: ["田中さんはいらっしゃいますか。", "田中さんはおりますか。", "田中さんにまいりますか。"] },
+    { pic: "🥵", sit: "The room is hot. You want to open the window.", q: "部屋が暑いです。窓を開けたいです。何と言いますか。", opts: ["窓を開けてもいいですか。", "窓を開けてもらいましょうか。", "窓が開いていますか。"] },
+    { pic: "🧳", sit: "A colleague is carrying heavy bags.", q: "同僚が重い荷物を持っています。何と言いますか。", opts: ["一つ持ちましょうか。", "一つ持ってもらえませんか。", "一つ持ってみます。"] },
+    { pic: "🏠", sit: "You enter a friend's home.", q: "友だちの家に入ります。何と言いますか。", opts: ["おじゃまします。", "いってきます。", "おかえりなさい。"] },
+    { pic: "🤒", sit: "A coworker looks sick.", q: "同僚の顔色が悪いです。何と言いますか。", opts: ["大丈夫ですか。早く帰ったほうがいいですよ。", "大丈夫ですか。早く帰ってもいいですか。", "大丈夫です。早く帰りましょう。"] },
+    { pic: "📖", sit: "You want to borrow the teacher's book.", q: "先生の本を借りたいです。何と言いますか。", opts: ["この本をお借りしてもよろしいですか。", "この本をお貸ししましょうか。", "この本を借りてあげましょうか。"] },
+    { pic: "🎂", sit: "It's your friend's birthday.", q: "友だちの誕生日です。何と言いますか。", opts: ["お誕生日おめでとう。", "お大事に。", "いただきます。"] }
+  ],
+  quick: [
+    { line: ["M", "この資料、コピーしておいてくれる？"], opts: ["うん、何枚？", "うん、コピーしたことがある。", "ううん、コピーじゃない。"] },
+    { line: ["F", "週末、映画でも見に行かない？"], opts: ["いいね、何を見る？", "うん、見に行かなかった。", "映画は見ないでしょう。"] },
+    { line: ["M", "おなかすいたね。"], opts: ["何か食べに行こうか。", "もう食べられないよ。", "おなかが痛いの？"] },
+    { line: ["F", "すみません、このペン、お借りしてもいいですか。"], opts: ["ええ、どうぞ使ってください。", "いいえ、お借りします。", "はい、貸してもらいました。"] },
+    { line: ["M", "部長はもうお帰りになりましたか。"], opts: ["はい、さっきお帰りになりました。", "はい、さっきまいりました。", "いいえ、帰らないでください。"] },
+    { line: ["F", "あれ、山田さん、まだ来てないの？"], opts: ["うん、ちょっと遅れるって。", "うん、もう帰ってきたよ。", "うん、来ないでね。"] },
+    { line: ["M", "傘、持っていったほうがいいかな。"], opts: ["うん、午後から雨だって。", "うん、傘を持っていたよ。", "傘はかわいいね。"] },
+    { line: ["F", "きのうは手伝ってくれてありがとう。"], opts: ["ううん、どういたしまして。", "ううん、手伝ってもらったよ。", "ありがとう、手伝うよ。"] },
+    { line: ["M", "この漢字、何て読むか知ってる？"], opts: ["ごめん、わからない。", "うん、読んだことがない。", "その漢字を書いて。"] },
+    { line: ["F", "お茶をもう一杯いかがですか。"], opts: ["ありがとうございます。いただきます。", "どうぞ召し上がってください。", "いいえ、おいしかったです。"] },
+    { line: ["M", "駅までどうやって行けばいいですか。"], opts: ["この道をまっすぐ行けば、すぐですよ。", "駅まで行ったことがあります。", "駅は大きいですね。"] },
+    { line: ["F", "あしたの約束、三時でよかったっけ？"], opts: ["ううん、四時だよ。", "うん、三時に行ってよかった。", "約束はしないよ。"] }
+  ]
+};
 
 // 31-week plan. Week 1 starts on settings.start (default Mon 2026-11-30); exam on settings.exam.
 // New-item pacing (in day offsets from the start) is defined in PACING; weekly tasks are below.
@@ -2972,21 +3102,41 @@ function phasesFor(lv) {
 const phaseOf = w => { const P = phasesFor(L()); return P.find(p => w >= p.weeks[0] && w <= p.weeks[1]) || (w < 1 ? P[0] : P[P.length - 1]); };
 const READ_TIP = { 4: "Read 1 Tadoku graded reader (level 1–2) or an NHK News Web Easy article a day", 3: "NHK News Web Easy daily + 1 Tadoku level 2–3 book a week; try a simple manga (Yotsuba&!)", 2: "Regular NHK News articles and one light-novel chapter a week", 1: "Newspaper columns and editorials, essays and novels; summarise one in Japanese weekly" };
 const LISTEN_TIP = { 4: "Listening: Nihongo con Teppei for Beginners, 10 min/day", 3: "Listening: Nihongo con Teppei (intermediate) or Japanese with Noriko, 15 min/day", 2: "Listening: podcasts and dramas with Japanese subtitles, 20 min/day", 1: "Listening: NHK radio news, debates and lectures, 20 min/day" };
+// N4 "Learn" phase: one grammar/skill theme per week (two when the plan is short), each with the lesson and drill to use
+const N4_FOCUS = [
+  [["Theme: the plain form everywhere (casual speech, と思う, と言う, ～んです)"], ["Guide: N4 · 1 · The plain form everywhere", "#guide/plain-uses"], ["Conjugation drill, plain forms (ない, た, なかった), 5 min x3", "#drills/conj/nakatta"]],
+  [["Theme: four ways to say 'if' (たら, ば, と, なら)"], ["Guide: N4 · 2 · Four ways to say 'if'", "#guide/conditionals"], ["Conjugation drill: ～ば, then ～たら", "#drills/conj/ba"]],
+  [["Theme: giving and receiving (あげる, くれる, もらう and ～てあげる / ～てくれる / ～てもらう)"], ["Guide: N4 · 3 · Giving and receiving", "#guide/giving"], ["Write 3 sentences about favours someone did for you (～てくれた)"]],
+  [["Theme: potential form (can do) and ～ことができる"], ["Guide: N4 · 4 · Potential, passive and causative", "#guide/voice"], ["Conjugation drill: potential", "#drills/conj/pot"]],
+  [["Theme: volitional and plans (～よう, ～ようと思う, つもり, 予定)"], ["Conjugation drill: volitional", "#drills/conj/vol"], ["Write 5 sentences about your plans for next year"]],
+  [["Theme: passive (された, 'suffering' passive: 雨に降られた)"], ["Conjugation drill: passive", "#drills/conj/pass"], ["Re-read the passive part of Guide N4 · 4", "#guide/voice"]],
+  [["Theme: causative and causative-passive (させる, させられる)"], ["Conjugation drill: causative", "#drills/conj/caus"], ["Conjugation drill: causative-passive", "#drills/conj/cpass"]],
+  [["Theme: transitive / intransitive pairs (開ける/開く) with ～ている and ～てある"], ["Guide: N4 · 6 · Transitive and intransitive pairs", "#guide/transitive"], ["Sentence order drill, 10 questions", "#drills/order"]],
+  [["Theme: appearance and hearsay (そう, よう, らしい, みたい)"], ["Guide: N4 · 7 · そう, よう, らしい, みたい", "#guide/seems"], ["Reading drill: 3 N4 passages", "#drills/read"]],
+  [["Theme: keigo (いらっしゃる, めしあがる, まいる, いただく, お～になる, お～する)"], ["Guide: N4 · 5 · Keigo basics", "#guide/keigo"], ["Conjugation drill: honorific, then humble", "#drills/conj/hon"]],
+  [["Theme: commands and prohibitions (行け, 行くな, ～なさい) and signs"], ["Conjugation drill: command form", "#drills/conj/imp"], ["Conjugation drill: prohibition ～な", "#drills/conj/proh"]],
+  [["Theme: N4 listening, one part a day (課題理解, ポイント理解, 発話表現, 即時応答)"], ["JLPT listening practice, 5 questions a day", "#drills/jlisten"]],
+  [["Theme: N4 reading formats (notes, emails, notices, timetables)"], ["Reading drill: every N4 passage once", "#drills/read"], ["Find-the-information practice: read a real timetable or shop notice in Japanese"]]
+];
 function weekTasks(w) {
   const lv = L();
   if (lv === 5) return WEEKS[Math.min(w, 31)] || [];
   const ph = phaseOf(w), t = [];
   if (ph.id === "A") {
     t.push(["Grammar: write 2 sentences of your own with each new point this week"], [READ_TIP[lv]], [LISTEN_TIP[lv]]);
-    if (lv === 4) t.push(["Drills → Conjugation with N4 forms (potential, passive, causative, ば/たら), 5 min x3"]);
-    if (lv === 4 && w <= 6) t.push(["Tae Kim: Potential Form, Conditionals, Giving and Receiving, Causative and Passive", F.tk]);
+    if (lv === 4) {
+      const a = ph.weeks[1], N = N4_FOCUS.length, i0 = Math.floor(((w - 1) * N) / a), i1 = Math.max(i0 + 1, Math.floor((w * N) / a));
+      t.unshift(...N4_FOCUS.slice(i0, i1).flat());
+      if (w <= 6) t.push(["Tae Kim: Potential Form, Conditionals, Giving and Receiving, Causative and Passive", F.tk]);
+    }
     t.push([w % 4 === 0 ? "Sunday: Full mock (Test tab)" : "Sunday: Quick test (Test tab)"]);
   } else if (ph.id === "B") {
     t.push(["Sunday: Full mock"], ["Drill your leeches (Stats tab) until none are left"], [READ_TIP[lv]], [LISTEN_TIP[lv]],
+      ...(lv === 4 ? [["Wednesday: N4 listening mock (28 questions)", "#drills/jlisten"], ["Conjugation drill with N4 forms on, 5 min a day", "#drills/conj"]] : []),
       [`Free official sample questions for N${lv} from jlpt.jp, timed`],
       [lv >= 4 ? "Write a 5–8 sentence diary entry twice a week" : "Write a 300–400 character journal entry twice a week and get it corrected (e.g. LangCorrect)"]);
   } else {
-    t.push(["Full mock x2 (Wed + Sun)"], [`Official practice workbook (公式問題集) under exam timing: ${LV[lv].secs.map(s => s[0] + " " + s[1] + " min").join(", ")}`], ["Review every wrong mock answer"], ["Final week: light reviews only, prepare the admission voucher and ID"]);
+    t.push(["Full mock x2 (Wed + Sun)"], ...(lv <= 4 ? [["N4 listening mock, timed, every Saturday", "#drills/jlisten"]] : []), [`Official practice workbook (公式問題集) under exam timing: ${LV[lv].secs.map(s => s[0] + " " + s[1] + " min").join(", ")}`], ["Review every wrong mock answer"], ["Final week: light reviews only, prepare the admission voucher and ID"]);
   }
   return t;
 }
@@ -3331,7 +3481,7 @@ function weekTasksHTML(w) {
   return `${days.length ? `<ul class="days">${days.join("")}</ul>` : ""}
   <ul class="tasks">${tasks.map((t, i) => { const id = `n${lv}w${w}-${i}`;
     const on = S.tasks[id] || (lv === 5 && S.tasks[`w${w}-${i}`]);
-    return `<li><label><input type="checkbox" data-task="${id}" ${on ? "checked" : ""}> <span>${esc(t[0])}</span></label>${t[1] ? ` <a class="file" href="${href(t[1])}" target="_blank" rel="noopener">open</a>` : ""}</li>`; }).join("")}</ul>`;
+    return `<li><label><input type="checkbox" data-task="${id}" ${on ? "checked" : ""}> <span>${esc(t[0])}</span></label>${t[1] ? (t[1].startsWith("#") ? ` <a class="file" href="${t[1]}">go</a>` : ` <a class="file" href="${href(t[1])}" target="_blank" rel="noopener">open</a>`) : ""}</li>`; }).join("")}</ul>`;
 }
 
 // ---- Learn (lesson) ----
@@ -3643,7 +3793,7 @@ const DRILLS = {
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
   pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
-  jlisten: ["JLPT listening (聴解)", "The four N5 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
+  jlisten: ["JLPT listening (聴解)", "The four N5/N4 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -3699,6 +3849,11 @@ const CONJ_RULE = {
   masu: "godan: u→i + ます · ru: る→ます · します · きます", pot: "godan: u→e + る (書ける) · ru: られる · する→できる · くる→こられる",
   vol: "godan: u→o + う (行こう) · ru: よう · しよう · こよう", ba: "godan: u→e + ば · ru: れば · すれば · くれば",
   pass: "godan: u→a + れる · ru: られる · される · こられる", caus: "godan: u→a + せる · ru: させる · する→させる · こさせる",
+  cpass: "causative + られる: godan u→a + せられる (short: u→a + される, not after す) · ru: させられる · させられる · こさせられる",
+  imp: "godan: u→e (行け, 書け) · ru: る→ろ (食べろ) · する→しろ · くる→こい · くれる→くれ. Blunt: signs, sports, angry parents",
+  proh: "dictionary form + な: 行くな (don't go). Blunt, like the command form",
+  hon: "Special verbs: いらっしゃる (行く/来る/いる), めしあがる, おっしゃる, なさる, ごらんになる, くださる, ご存じ · others: お + ます-stem + になる (お読みになる) · する-nouns: 〜なさる",
+  hum: "Special verbs: まいる, おる, いただく, もうす, いたす, はいけんする, うかがう, さしあげる, お目にかかる · others: お + ます-stem + する (お待ちする) · する-nouns: 〜いたす / ご〜する",
   i: "い-adj: drop い → くない / かった / くなかった / くて / く · いい→よ-", na: "な-adj: じゃない / だった / じゃなかった / で / に / な+noun"
 };
 const CLS_NAME = { ru: "る-verb (ichidan)", u: "う-verb (godan)", iku: "う-verb (行く: special て/た)", aru: "う-verb (ある: negative ない)", suru: "irregular (する)", kuru: "irregular (くる)", i: "い-adjective", na: "な-adjective" };
@@ -3707,7 +3862,7 @@ DRILL_VIEWS.conj = focus => {
   if (focus && !CONJ.VFORMS[focus] && !CONJ.AFORMS[focus]) focus = null; // #drills/conj/te practises one form (a weak spot)
   if (!DR || DR.name !== "conj" || DR.focus !== (focus || null)) {
     let pool = conjWords().filter(w => (w.kind === "v" ? opt.verbs : opt.adjs)); if (!pool.length) pool = conjWords();
-    if (focus) pool = conjWords().filter(w => (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[focus]);
+    if (focus) pool = conjWords().filter(w => (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[focus] && (w.kind === "v" ? CONJ.verb(w.v, w.cls, focus) : CONJ.adj(w.v, w.cls, focus)));
     let w, f, ans;
     for (let k = 0; k < 40 && !ans; k++) {
       w = rnd(pool);
@@ -3717,7 +3872,7 @@ DRILL_VIEWS.conj = focus => {
     DR = { name: "conj", focus: focus || null, w, f, ans, disp: wordDisplay(w.v, w.kind === "v"), label: (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[f][0] };
   }
   const q = DR;
-  const opts = DR.focus ? `<div class="note small">Focus practice: <b>${esc(q.label)}</b> only. <a href="#drills/conj">Back to all forms</a></div>` : `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional)</label></div>`;
+  const opts = DR.focus ? `<div class="note small">Focus practice: <b>${esc(q.label)}</b> only. <a href="#drills/conj">Back to all forms</a></div>` : `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional, command, keigo)</label></div>`;
   const ruleKey = q.w.kind === "a" ? q.w.cls : ({ tara: "ta", nakatta: "nai", masen: "masu", mashita: "masu", masendeshita: "masu", want: "masu" }[q.f] || q.f);
   drillShell("conj", `<div class="front"><div class="jp huge2">${esc(q.disp.w)}</div><div class="jp">${q.disp.w !== q.w.v ? esc(q.w.v) : ""} ${sayBtn(q.w.v)}</div><div class="muted small">${esc(q.disp.e)}</div>
      <div class="target">→ <b>${esc(q.label)}</b></div></div>
@@ -4232,10 +4387,19 @@ const EXAM_N5 = [
     ["文章の文法", "Grammar in a short text", 4, "#drills/read", "Reading"], ["内容理解（短文）", "Short passages (~80 characters)", 2, "#drills/read", "Reading"], ["内容理解（中文）", "Mid-length passage (~250 characters)", 2, "#drills/read", "Reading"], ["情報検索", "Find information in a notice or timetable", 1, "#drills/num", "Numbers & time"]]],
   ["聴解", 30, [["課題理解", "Listen and decide what the person will do next", 7, "#drills/sent/listen", "Listening sentences"], ["ポイント理解", "Listen for one specific point (time, place, reason)", 6, "#drills/num/listen", "Numbers: listen"],
     ["発話表現", "Look at a picture: what do you say?", 5, "#drills/phrases", "Survival phrases"], ["即時応答", "Hear a short line, pick the right reply", 6, "#drills/phrases/quiz", "Phrases quiz"]]]];
+// N4 parts (approximate counts from the current format; check jlpt.jp)
+const EXAM_N4 = [
+  ["言語知識（文字・語彙）", 25, [["漢字読み", "Kanji reading: pick the reading of an underlined word", 7, "#test", "N4 mock: reading questions"], ["表記", "Orthography: pick the kanji for a word in hiragana", 5, "#drills/write/words", "Writing → Words"],
+    ["文脈規定", "Fill the blank with the right word", 8, "#today", "daily vocab reviews"], ["言い換え類義", "Pick the sentence that means the same", 4, "#drills/sent", "Sentence reading"], ["用法", "Pick the sentence that uses the word correctly", 4, "#browse/vocab/4", "N4 words with examples"]]],
+  ["言語知識（文法）・読解", 55, [["文法形式の判断", "Grammar fill-in: conditionals, passive/causative, keigo, giving and receiving", 13, "#browse/grammar/4", "N4 grammar cards"], ["文の組み立て", "Sentence order: which word goes in ★", 4, "#drills/order", "Sentence order"],
+    ["文章の文法", "Grammar in a short text", 4, "#drills/read", "Reading"], ["内容理解（短文）", "Short passages (~100–200 characters): notes, emails, notices", 3, "#drills/read", "Reading"], ["内容理解（中文）", "Mid-length passage (~450 characters)", 3, "#drills/read", "Reading"], ["情報検索", "Find information in a notice, schedule or price list", 2, "#drills/read", "Reading (notices)"]]],
+  ["聴解", 35, [["課題理解", "Listen and decide what the person will do first", 8, "#drills/jlisten", "JLPT listening"], ["ポイント理解", "Listen for the reason, time or detail; plans often change mid-conversation", 7, "#drills/jlisten", "JLPT listening"],
+    ["発話表現", "Look at a picture: what do you say? (requests, offers, keigo)", 5, "#drills/jlisten", "JLPT listening"], ["即時応答", "Hear a short line, pick the right reply (casual and keigo)", 8, "#drills/jlisten", "JLPT listening"]]]];
+const EXAM_PARTS = { 5: EXAM_N5, 4: EXAM_N4 };
 function examFormatHTML(lv) {
   const scoring = `<p class="small">Scores are scaled, not raw: <b>${esc(LV[lv].pass)}</b>. You need the total <i>and</i> every section minimum, so a strong section can't save a very weak one.</p>`;
-  if (lv !== 5) return `<p class="small">${LV[lv].secs.map(x => `<b>${x[0]}</b> ${x[1]} min`).join(" · ")}</p>${scoring}<p class="small muted">Question types are similar to N5 with more of each. Practise with the free samples on jlpt.jp and the 公式問題集 workbook.</p>`;
-  return EXAM_N5.map(([sec, min, parts]) => `<h3>${sec} <span class="muted small">${min} min</span></h3><table class="vt exam">${parts.map(([jp, en, n, h, where]) => `<tr><td class="jp">${jp}</td><td class="small">${esc(en)}</td><td class="small muted">~${n}</td><td class="small"><a href="${h}">${esc(where)}</a></td></tr>`).join("")}</table>`).join("") + scoring +
+  if (!EXAM_PARTS[lv]) return `<p class="small">${LV[lv].secs.map(x => `<b>${x[0]}</b> ${x[1]} min`).join(" · ")}</p>${scoring}<p class="small muted">Question types are similar to N4 with more of each, plus summary listening (概要理解). Practise with the free samples on jlpt.jp and the 公式問題集 workbook.</p>`;
+  return EXAM_PARTS[lv].map(([sec, min, parts]) => `<h3>${sec} <span class="muted small">${min} min</span></h3><table class="vt exam">${parts.map(([jp, en, n, h, where]) => `<tr><td class="jp">${jp}</td><td class="small">${esc(en)}</td><td class="small muted">~${n}</td><td class="small"><a href="${h}">${esc(where)}</a></td></tr>`).join("")}</table>`).join("") + scoring +
     `<p class="small muted">Answers are multiple choice on a mark sheet. There's no penalty for guessing, so never leave a blank. Listening plays each clip once; take notes.</p>`;
 }
 const OFFICIAL = [["Vocabulary (文字・語彙)", F.V], ["Grammar (文法)", F.G], ["Reading (読解)", F.R], ["Listening (聴解) questions", F.L], ["Answer sheet (正答表)", F.ans], ["Problem booklet (N5-mondai; may overlap with the files above)", F.mondai]];
@@ -4246,7 +4410,7 @@ VIEWS.test = () => {
       ${lv === 5 ? `<button class="tbtn" data-act="test" data-kind="kana"><b>Kana test</b><span>40 random kana · untimed · weeks 1–2 checkpoint</span></button>` : ""}
       <button class="tbtn" data-act="test" data-kind="quick"><b>Quick test</b><span>15 questions from everything you've learned · instant feedback</span></button>
       ${LEVELS.map(l => `<button class="tbtn ${l === lv ? "cur" : ""}" data-act="test" data-kind="full" data-lv="${l}"><b>N${l} full mock${l === lv ? " (your level)" : ""}</b><span>~${l >= 4 ? 45 : 37}${canSpeak() ? "+" : ""} questions: vocab, kanji, grammar${l >= 4 ? ", sentence order" : ""}, reading${canSpeak() ? ", listening" : ""} · ${LV[l].mock} min · results at the end</span></button>`).join("")}
-      <a class="tbtn" href="#drills/jlisten"><b>N5 listening mock (聴解)</b><span>24 questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
+      <a class="tbtn" href="#drills/jlisten"><b>N${lv <= 4 ? 4 : 5} listening mock (聴解)</b><span>${lv <= 4 ? 28 : 24} questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
     </div>${canSpeak() ? "" : `<p class="small muted">Listening sections need a Japanese voice (see Settings).</p>`}</section>
   <details class="card fold"><summary><h2>How the N${lv} exam works</h2></summary>${examFormatHTML(lv)}</details>
   <section class="card"><h2>Official JLPT N5 sample test</h2>
@@ -5455,8 +5619,13 @@ function forecastHTML(compact) {
     <p class="small muted">A rough estimate, not a promise: what you know now, what you'll add at your pace over the last 2 weeks, and guessing on the rest (the exam has no penalty for it)${f.mocks ? `, blended with your ${f.mocks} recent mock${f.mocks > 1 ? "s" : ""}` : `. Take a <a href="#test">full mock</a> and the <a href="#drills/jlisten">listening mock</a> to make it more accurate`}. Real JLPT scores are scaled, so expect ±10 points.</p></section>`;
 }
 
-// ---- JLPT-style listening (聴解): the four N5 question types, as a timed mock or as practice ----
+// ---- JLPT-style listening (聴解): the four N5/N4 question types, as a timed mock or as practice ----
 const LPART = { task: ["課題理解", "Task: what will they do?", 7], point: ["ポイント理解", "Point: listen for one detail", 6], utter: ["発話表現", "Utterance: what do you say?", 5], quick: ["即時応答", "Quick response: pick the reply", 6] };
+// N5 uses the N5 set; N4 and above use the N4 set (N3+ add a summary part the app doesn't have yet). Mock sizes follow the real tests.
+const lvListen = () => (L() >= 5 ? 5 : 4);
+const LSET = () => (lvListen() === 5 ? LISTENING : LISTENING4);
+const LCOUNT = { 5: { task: 7, point: 6, utter: 5, quick: 6 }, 4: { task: 8, point: 7, utter: 5, quick: 8 } };
+const lmTotal = () => Object.values(LCOUNT[lvListen()]).reduce((a, b) => a + b, 0);
 const LPITCH = { F: 1.25, M: 0.8, N: 1 };
 const LNUM = ["いち", "に", "さん", "よん"];
 let LM = null;
@@ -5467,8 +5636,8 @@ function lmQuestion(part, it) {
 ACTS.lmStart = d => {
   if (!canSpeak()) return alert("Listening needs a Japanese voice. Settings explains how to install one.");
   const parts = d.part ? [d.part] : Object.keys(LPART);
-  const qs = parts.flatMap(p => pick(LISTENING[p], d.part ? 5 : LPART[p][2]).map(it => lmQuestion(p, it)));
-  LM = { mode: d.part ? "practice" : "exam", qs, i: 0, picks: [], token: 0, phase: "play", start: Date.now(), seen: {} };
+  const qs = parts.flatMap(p => pick(LSET()[p], d.part ? 5 : LCOUNT[lvListen()][p]).map(it => lmQuestion(p, it)));
+  LM = { lv: lvListen(), mode: d.part ? "practice" : "exam", qs, i: 0, picks: [], token: 0, phase: "play", start: Date.now(), seen: {} };
   go("#lmock");
 };
 const lmAlive = tok => LM && LM.token === tok && location.hash === "#lmock";
@@ -5526,7 +5695,8 @@ function lmFinish() {
   speechSynthesis.cancel(); LM.token++;
   const secs = {}; LM.qs.forEach((q, i) => { const k = "聴解・" + LPART[q.part][0], s = (secs[k] = secs[k] || [0, 0]); s[1]++; if (LM.picks[i] === q.ans) s[0]++; });
   const ok = Object.values(secs).reduce((a, s) => a + s[0], 0), n = LM.qs.length, scaled = Math.round((60 * ok) / n);
-  if (LM.mode === "exam") { S.tests.push({ id: Date.now(), date: today(), kind: "listening", lv: 5, sections: secs, pct: pct(ok, n), mins: Math.round((Date.now() - LM.start) / 60000) }); imLog("a", (Date.now() - LM.start) / 1000); save(); fx("done"); }
+  const T0lv = LM.lv || 5;
+  if (LM.mode === "exam") { S.tests.push({ id: Date.now(), date: today(), kind: "listening", lv: T0lv, sections: secs, pct: pct(ok, n), mins: Math.round((Date.now() - LM.start) / 60000) }); imLog("a", (Date.now() - LM.start) / 1000); save(); fx("done"); }
   const T = LM; LM = null;
   const wrong = T.qs.map((q, i) => [q, i]).filter(([q, i]) => T.picks[i] !== q.ans);
   app().innerHTML = `<section class="card"><h2>${T.mode === "exam" ? `Listening: ${scaled}/60` : `${ok}/${n} right`}</h2>
@@ -5546,13 +5716,14 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Enter" && LM.mode === "practice" && LM.picks[LM.i] !== undefined) ACTS.lmNext();
 });
 DRILL_VIEWS.jlisten = () => {
-  const last = S.tests.filter(t => t.kind === "listening").slice(-3).reverse();
+  const lv = lvListen(), c = LCOUNT[lv], last = S.tests.filter(t => t.kind === "listening" && (t.lv || 5) === lv).slice(-3).reverse();
   drillShell("jlisten", `${canSpeak() ? "" : noVoice()}
-    <p class="small">The N5 listening section has four kinds of question. You hear each conversation <b>once</b>; in parts 3 and 4 even the choices are only spoken, never printed. Women and men are told apart by voice pitch.</p>
-    <div class="tests"><button class="tbtn cur" data-act="lmStart"><b>Listening mock</b><span>24 questions like the real exam (7 + 6 + 5 + 6), about 15 minutes · no replays · 12 seconds to answer · scored out of 60</span></button>
+    <p class="small">The N${lv} listening section has four kinds of question. You hear each conversation <b>once</b>; in parts 3 and 4 even the choices are only spoken, never printed. Women and men are told apart by voice pitch.${lv === 4 ? " N4 conversations are longer and use casual speech and keigo; listen for the change of plan near the end." : ""}</p>
+    ${L() < 4 ? `<p class="small muted">There's no N${L()} set yet, so this uses the N4 questions. N${L()} also has a summary part (概要理解).</p>` : ""}
+    <div class="tests"><button class="tbtn cur" data-act="lmStart"><b>N${lv} listening mock</b><span>${lmTotal()} questions like the real exam (${c.task} + ${c.point} + ${c.utter} + ${c.quick}), about ${lv === 5 ? 15 : 20} minutes · no replays · 12 seconds to answer · scored out of 60</span></button>
     ${Object.entries(LPART).map(([k, [jp, en]]) => `<button class="tbtn" data-act="lmStart" data-part="${k}"><b><span class="jp">${jp}</span> · ${esc(en)}</b><span>Practice: 5 questions, replay as often as you like, transcript and translation after each</span></button>`).join("")}</div>
     ${last.length ? `<h3>Recent mocks</h3><table class="vt">${last.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${Math.round(t.pct * 0.6)}/60</td><td>${bar(t.pct)}</td></tr>`).join("")}</table>` : ""}
-    <p class="small muted">Questions written for this app in the format of the official N5 samples. For the real thing, the official sample audio is under <a href="#test">Test</a>.</p>`);
+    <p class="small muted">Questions written for this app in the format of the official N${lv} samples. For the real thing, the official sample audio is under <a href="#test">Test</a>.</p>`);
 };
 
 // ---- Import your own cards from a spreadsheet or Anki, and export them ----

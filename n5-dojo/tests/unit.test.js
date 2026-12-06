@@ -11,10 +11,10 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 // load data files into a sandbox
 const ctx = {}; vm.createContext(ctx);
-for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"])
+for (const f of ["data_kana.js", "data_kanji.js", "data_grammar.js", "data_grammar_up.js", "data_words.js", "data_reading.js", "data_reading2.js", "data_reading3.js", "data_order.js", "data_phrases.js", "data_mnemonics.js", "data_guide.js", "data_n4notes.js", "data_listening.js", "curriculum.js"])
   vm.runInContext(fs.readFileSync(path.join(SRC, f), "utf8") + `\n;globalThis.__=Object.assign(globalThis.__||{}, {${{
     "data_kana.js": "KANA_GROUPS,KANA_NOTES", "data_kanji.js": "KANJI", "data_grammar.js": "GRAMMAR", "data_grammar_up.js": "GRAMMAR_UP",
-    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
+    "data_words.js": "VERBS,ADJS", "data_reading.js": "READINGS", "data_order.js": "ORDER_SENTENCES", "data_phrases.js": "PHRASES", "data_reading2.js": "READINGS", "data_reading3.js": "READINGS", "data_mnemonics.js": "MNEMO", "data_guide.js": "GUIDE", "data_n4notes.js": "N4_NOTES", "data_listening.js": "LISTENING,LISTENING4", "curriculum.js": "PACING,PHASES,WEEKS,F" }[f]}});`, ctx);
 const D = ctx.__;
 const KANJI_UP = JSON.parse(fs.readFileSync(path.join(SRC, "data", "kanji_levels.json"), "utf8"));
 const STROKES = JSON.parse(fs.readFileSync(path.join(SRC, "data", "strokes.json"), "utf8"));
@@ -83,13 +83,21 @@ t("godan te/ta forms", () => {
 });
 t("negatives / masu", () => { V("かう", "u", "nai", "かわない"); V("ある", "aru", "nai", "ない"); V("ある", "aru", "nakatta", "なかった"); V("たべる", "ru", "masu", "たべます"); V("のむ", "u", "masendeshita", "のみませんでした"); V("する", "suru", "nai", "しない"); V("くる", "kuru", "nai", "こない"); });
 t("N4 forms", () => { V("かく", "u", "pot", "かける"); V("たべる", "ru", "pot", "たべられる"); V("する", "suru", "pot", "できる"); V("いく", "iku", "vol", "いこう"); V("みる", "ru", "ba", "みれば"); V("よむ", "u", "pass", "よまれる"); V("いう", "u", "caus", "いわせる"); V("くる", "kuru", "caus", "こさせる"); V("もってくる", "kuru", "te", "もってきて"); V("べんきょうする", "suru", "vol", "べんきょうしよう"); });
+t("N4 forms: causative-passive, command, prohibition, keigo", () => {
+  V("たべる", "ru", "cpass", "たべさせられる"); V("のむ", "u", "cpass", "のませられる"); eq(CONJ.verb("のむ", "u", "cpass")[1], "のまされる"); eq(CONJ.verb("はなす", "u", "cpass").length, 1);
+  V("する", "suru", "cpass", "させられる"); V("くる", "kuru", "cpass", "こさせられる");
+  V("いく", "iku", "imp", "いけ"); V("たべる", "ru", "imp", "たべろ"); V("する", "suru", "imp", "しろ"); V("くる", "kuru", "imp", "こい"); V("くれる", "ru", "imp", "くれ"); V("のむ", "u", "proh", "のむな");
+  V("いく", "iku", "hon", "いらっしゃる"); V("いく", "iku", "hum", "まいる"); V("たべる", "ru", "hon", "めしあがる"); V("みる", "ru", "hum", "はいけんする"); V("まつ", "u", "hon", "おまちになる"); V("まつ", "u", "hum", "おまちする");
+  V("せつめいする", "suru", "hum", "せつめいいたす"); ok(CONJ.verb("せつめいする", "suru", "hum").includes("ごせつめいする")); eq(CONJ.verb("ねる", "ru", "hum"), null); eq(CONJ.verb("はれる", "ru", "hon"), null);
+  for (const lv of [5, 4]) for (const [cls, str] of Object.entries(D.VERBS[lv])) for (const v of str.split(/\s+/).filter(Boolean)) for (const f of ["hon", "hum"]) { const r = CONJ.verb(v, cls, f); if (r) ok(r.every(x => /^[぀-ゟ]+$/.test(x)), `${v} ${f} ${r}`); }
+});
 t("adjectives", () => { eq(CONJ.adj("いい", "i", "past")[0], "よかった"); eq(CONJ.adj("たかい", "i", "neg")[0], "たかくない"); eq(CONJ.adj("しずか", "na", "attr")[0], "しずかな"); eq(CONJ.adj("きれい", "na", "pastpol")[0], "きれいでした"); });
 t("every drill word conjugates in every applicable form", () => {
   for (const lv of [5, 4]) {
     for (const [cls, str] of Object.entries(D.VERBS[lv])) for (const v of str.split(/\s+/).filter(Boolean)) {
       ok(/[うくぐすつぬぶむる]$/.test(v), `bad verb ending ${v}`);
       if (cls === "ru") ok(/[いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ]る$/.test(v), `ru-verb must end in -iru/-eru: ${v}`);
-      for (const f of Object.keys(CONJ.VFORMS)) { const r = CONJ.verb(v, cls, f); if (cls === "aru" && ["pot", "pass", "caus", "want"].includes(f)) continue; ok(r && r[0] && /^[぀-ゟ]+$/.test(r[0]), `${v}/${cls}/${f} -> ${r}`); }
+      for (const f of Object.keys(CONJ.VFORMS)) { const r = CONJ.verb(v, cls, f); if (cls === "aru" && ["pot", "pass", "caus", "want", "cpass", "imp", "proh"].includes(f) || ["hon", "hum"].includes(f)) continue; ok(r && r[0] && /^[぀-ゟ]+$/.test(r[0]), `${v}/${cls}/${f} -> ${r}`); }
     }
     for (const [cls, str] of Object.entries(D.ADJS[lv])) for (const a of str.split(/\s+/).filter(Boolean)) {
       if (cls === "i") ok(a.endsWith("い"), `i-adj ${a}`);
@@ -193,7 +201,7 @@ t("guide lessons: unique ids, valid checks", () => {
 t("N4 notes match N4 grammar patterns", () => { const pats = new Set(D.GRAMMAR_UP[4].map(r => r[0])); const keys = Object.keys(D.N4_NOTES); keys.forEach(k => ok(pats.has(k), "unknown pattern " + k)); ok(keys.length >= pats.size - 2, `notes ${keys.length}/${pats.size}`); });
 t("passages: furigana markup well-formed", () => {
   D.READINGS.forEach(r => { const plain = W.plainJa(r.text); ok(!/[\[\]|]/.test(plain), "unbalanced markup in " + r.t); });
-  ok(D.READINGS.filter(r => r.lv === 5).length >= 13 && D.READINGS.filter(r => r.lv === 4).length >= 10, "passage counts");
+  ok(D.READINGS.filter(r => r.lv === 5).length >= 13 && D.READINGS.filter(r => r.lv === 4).length >= 20, "passage counts");
 });
 t("example + graded sentence data", () => {
   const ex = JSON.parse(fs.readFileSync(path.join(SRC, "data", "examples.json"), "utf8")), sen = JSON.parse(fs.readFileSync(path.join(SRC, "data", "sentences.json"), "utf8"));
@@ -307,9 +315,8 @@ t("CARDIO parses Anki plain text, CSV quotes and furigana", () => {
   eq(CARDIO.guess(CARDIO.parse("cat;ねこ;猫\ndog;いぬ;犬")), { w: 2, r: 1, e: 0, header: false });
 });
 // ---- listening questions ----
-t("LISTENING: every question is complete and in the right shape", () => {
-  const L = D.LISTENING;
-  ok(L.task.length >= 7 && L.point.length >= 6 && L.utter.length >= 5 && L.quick.length >= 6, "enough for one mock");
+for (const [name, L, need] of [["LISTENING", D.LISTENING, [7, 6, 5, 6]], ["LISTENING4", D.LISTENING4, [8, 7, 5, 8]]]) t(name + ": every question is complete and in the right shape", () => {
+  ["task", "point", "utter", "quick"].forEach((k, i) => ok(L[k].length >= need[i], `enough ${k} for one mock`));
   for (const k of ["task", "point"]) L[k].forEach((q, i) => { ok(q.intro && q.q && q.lines.length >= 2 && q.en, `${k}${i} fields`); eq(q.opts.length, 4, `${k}${i}`); ok(new Set(q.opts).size === 4, `${k}${i} distinct`); q.lines.forEach(l => ok(["F", "M"].includes(l[0]) && /[ぁ-ん]/.test(l[1]), `${k}${i} line`)); ok(q.intro.endsWith(q.q), `${k}${i}: the question is asked in the intro`); });
   L.utter.forEach((q, i) => { ok(q.pic && q.sit && q.q, `utter${i}`); eq(q.opts.length, 3); });
   L.quick.forEach((q, i) => { ok(["F", "M"].includes(q.line[0]), `quick${i}`); eq(q.opts.length, 3); ok(new Set(q.opts).size === 3); });

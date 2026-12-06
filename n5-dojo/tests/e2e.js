@@ -191,6 +191,10 @@ const errs = [];
   await go("#today"); await p.click('[data-act=learn][data-type=grammar]').catch(() => p.click('[data-act=learn][data-type=grammar][data-ahead="1"]'));
   const gl = await ev(() => LESSON.length && ITEMS[LESSON[0]].lv); if (gl !== 4) throw new Error("N4 grammar lesson expected, got " + gl);
   await go("#plan"); await shot("16-plan-n4");
+  if (!/Theme: /.test(await p.textContent("details.week.cur, details.week >> nth=0"))) throw new Error("N4 plan weeks should have a theme");
+  await go("#drills/conj/hon"); const kg = await ev(() => ({ f: DR.f, ans: DR.ans })); if (kg.f !== "hon" || !kg.ans || !kg.ans[0]) throw new Error("keigo drill " + JSON.stringify(kg));
+  await p.fill("input.kin", kg.ans[0]); await p.keyboard.press("Enter"); if (!(await ev(() => DR.ok))) throw new Error("keigo answer not accepted");
+  await go("#test"); await p.click("text=How the N4 exam works"); if (!(await p.isVisible("text=用法"))) throw new Error("N4 exam format table missing");
   log(`level switch → N4 OK (start ${lvNow.start}, exam ${lvNow.exam}); gaps + N4 lessons OK`);
 
   // 8. settings, export/import merge
@@ -364,10 +368,12 @@ const errs = [];
   }
   await p.waitForSelector("text=right");
   await p.click("text=Back"); await p.click("[data-act=lmStart]:not([data-part])");
-  const nq = await ev(() => LM.qs.length); if (nq !== 24) throw new Error("listening mock should have 24 questions, has " + nq);
-  for (let i = 0; i < 24; i++) { await p.waitForSelector(".opt:not([disabled])", { timeout: 8000 }); await p.keyboard.press(String(1 + (i % 3))); await p.waitForTimeout(650); }
+  const lm = await ev(() => ({ n: LM.qs.length, lv: LM.lv, lvSet: S.settings.level, n4: LM.qs.every(q => Object.values(LISTENING4).some(a => a.includes(q.it))) }));
+  const want = lm.lvSet >= 5 ? 24 : 28; if (lm.n !== want) throw new Error(`N${lm.lvSet} listening mock should have ${want} questions, has ${lm.n}`);
+  if (lm.lvSet <= 4 && !(lm.lv === 4 && lm.n4)) throw new Error("at N4 the listening mock should use the N4 questions");
+  for (let i = 0; i < want; i++) { await p.waitForSelector(".opt:not([disabled])", { timeout: 8000 }); await p.keyboard.press(String(1 + (i % 3))); await p.waitForTimeout(650); }
   await p.waitForSelector("text=/Listening: \\d+\\/60/");
-  if (!(await ev(() => S.tests.some(t => t.kind === "listening" && Object.keys(t.sections).length === 4)))) throw new Error("listening mock should be saved with its 4 parts");
+  if (!(await ev(() => S.tests.some(t => t.kind === "listening" && Object.keys(t.sections).length === 4 && t.lv === (S.settings.level >= 5 ? 5 : 4))))) throw new Error("listening mock should be saved with its 4 parts");
   await shot("29-listening-result");
   await go("#stats"); if (!(await p.$(".fc .fcbar")) || !/about \d+\/180/.test(await p.textContent(".fc"))) throw new Error("exam forecast on Stats");
   await shot("30-forecast");

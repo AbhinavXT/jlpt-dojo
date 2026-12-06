@@ -205,21 +205,41 @@ function phasesFor(lv) {
 const phaseOf = w => { const P = phasesFor(L()); return P.find(p => w >= p.weeks[0] && w <= p.weeks[1]) || (w < 1 ? P[0] : P[P.length - 1]); };
 const READ_TIP = { 4: "Read 1 Tadoku graded reader (level 1–2) or an NHK News Web Easy article a day", 3: "NHK News Web Easy daily + 1 Tadoku level 2–3 book a week; try a simple manga (Yotsuba&!)", 2: "Regular NHK News articles and one light-novel chapter a week", 1: "Newspaper columns and editorials, essays and novels; summarise one in Japanese weekly" };
 const LISTEN_TIP = { 4: "Listening: Nihongo con Teppei for Beginners, 10 min/day", 3: "Listening: Nihongo con Teppei (intermediate) or Japanese with Noriko, 15 min/day", 2: "Listening: podcasts and dramas with Japanese subtitles, 20 min/day", 1: "Listening: NHK radio news, debates and lectures, 20 min/day" };
+// N4 "Learn" phase: one grammar/skill theme per week (two when the plan is short), each with the lesson and drill to use
+const N4_FOCUS = [
+  [["Theme: the plain form everywhere (casual speech, と思う, と言う, ～んです)"], ["Guide: N4 · 1 · The plain form everywhere", "#guide/plain-uses"], ["Conjugation drill, plain forms (ない, た, なかった), 5 min x3", "#drills/conj/nakatta"]],
+  [["Theme: four ways to say 'if' (たら, ば, と, なら)"], ["Guide: N4 · 2 · Four ways to say 'if'", "#guide/conditionals"], ["Conjugation drill: ～ば, then ～たら", "#drills/conj/ba"]],
+  [["Theme: giving and receiving (あげる, くれる, もらう and ～てあげる / ～てくれる / ～てもらう)"], ["Guide: N4 · 3 · Giving and receiving", "#guide/giving"], ["Write 3 sentences about favours someone did for you (～てくれた)"]],
+  [["Theme: potential form (can do) and ～ことができる"], ["Guide: N4 · 4 · Potential, passive and causative", "#guide/voice"], ["Conjugation drill: potential", "#drills/conj/pot"]],
+  [["Theme: volitional and plans (～よう, ～ようと思う, つもり, 予定)"], ["Conjugation drill: volitional", "#drills/conj/vol"], ["Write 5 sentences about your plans for next year"]],
+  [["Theme: passive (された, 'suffering' passive: 雨に降られた)"], ["Conjugation drill: passive", "#drills/conj/pass"], ["Re-read the passive part of Guide N4 · 4", "#guide/voice"]],
+  [["Theme: causative and causative-passive (させる, させられる)"], ["Conjugation drill: causative", "#drills/conj/caus"], ["Conjugation drill: causative-passive", "#drills/conj/cpass"]],
+  [["Theme: transitive / intransitive pairs (開ける/開く) with ～ている and ～てある"], ["Guide: N4 · 6 · Transitive and intransitive pairs", "#guide/transitive"], ["Sentence order drill, 10 questions", "#drills/order"]],
+  [["Theme: appearance and hearsay (そう, よう, らしい, みたい)"], ["Guide: N4 · 7 · そう, よう, らしい, みたい", "#guide/seems"], ["Reading drill: 3 N4 passages", "#drills/read"]],
+  [["Theme: keigo (いらっしゃる, めしあがる, まいる, いただく, お～になる, お～する)"], ["Guide: N4 · 5 · Keigo basics", "#guide/keigo"], ["Conjugation drill: honorific, then humble", "#drills/conj/hon"]],
+  [["Theme: commands and prohibitions (行け, 行くな, ～なさい) and signs"], ["Conjugation drill: command form", "#drills/conj/imp"], ["Conjugation drill: prohibition ～な", "#drills/conj/proh"]],
+  [["Theme: N4 listening, one part a day (課題理解, ポイント理解, 発話表現, 即時応答)"], ["JLPT listening practice, 5 questions a day", "#drills/jlisten"]],
+  [["Theme: N4 reading formats (notes, emails, notices, timetables)"], ["Reading drill: every N4 passage once", "#drills/read"], ["Find-the-information practice: read a real timetable or shop notice in Japanese"]]
+];
 function weekTasks(w) {
   const lv = L();
   if (lv === 5) return WEEKS[Math.min(w, 31)] || [];
   const ph = phaseOf(w), t = [];
   if (ph.id === "A") {
     t.push(["Grammar: write 2 sentences of your own with each new point this week"], [READ_TIP[lv]], [LISTEN_TIP[lv]]);
-    if (lv === 4) t.push(["Drills → Conjugation with N4 forms (potential, passive, causative, ば/たら), 5 min x3"]);
-    if (lv === 4 && w <= 6) t.push(["Tae Kim: Potential Form, Conditionals, Giving and Receiving, Causative and Passive", F.tk]);
+    if (lv === 4) {
+      const a = ph.weeks[1], N = N4_FOCUS.length, i0 = Math.floor(((w - 1) * N) / a), i1 = Math.max(i0 + 1, Math.floor((w * N) / a));
+      t.unshift(...N4_FOCUS.slice(i0, i1).flat());
+      if (w <= 6) t.push(["Tae Kim: Potential Form, Conditionals, Giving and Receiving, Causative and Passive", F.tk]);
+    }
     t.push([w % 4 === 0 ? "Sunday: Full mock (Test tab)" : "Sunday: Quick test (Test tab)"]);
   } else if (ph.id === "B") {
     t.push(["Sunday: Full mock"], ["Drill your leeches (Stats tab) until none are left"], [READ_TIP[lv]], [LISTEN_TIP[lv]],
+      ...(lv === 4 ? [["Wednesday: N4 listening mock (28 questions)", "#drills/jlisten"], ["Conjugation drill with N4 forms on, 5 min a day", "#drills/conj"]] : []),
       [`Free official sample questions for N${lv} from jlpt.jp, timed`],
       [lv >= 4 ? "Write a 5–8 sentence diary entry twice a week" : "Write a 300–400 character journal entry twice a week and get it corrected (e.g. LangCorrect)"]);
   } else {
-    t.push(["Full mock x2 (Wed + Sun)"], [`Official practice workbook (公式問題集) under exam timing: ${LV[lv].secs.map(s => s[0] + " " + s[1] + " min").join(", ")}`], ["Review every wrong mock answer"], ["Final week: light reviews only, prepare the admission voucher and ID"]);
+    t.push(["Full mock x2 (Wed + Sun)"], ...(lv <= 4 ? [["N4 listening mock, timed, every Saturday", "#drills/jlisten"]] : []), [`Official practice workbook (公式問題集) under exam timing: ${LV[lv].secs.map(s => s[0] + " " + s[1] + " min").join(", ")}`], ["Review every wrong mock answer"], ["Final week: light reviews only, prepare the admission voucher and ID"]);
   }
   return t;
 }
@@ -564,7 +584,7 @@ function weekTasksHTML(w) {
   return `${days.length ? `<ul class="days">${days.join("")}</ul>` : ""}
   <ul class="tasks">${tasks.map((t, i) => { const id = `n${lv}w${w}-${i}`;
     const on = S.tasks[id] || (lv === 5 && S.tasks[`w${w}-${i}`]);
-    return `<li><label><input type="checkbox" data-task="${id}" ${on ? "checked" : ""}> <span>${esc(t[0])}</span></label>${t[1] ? ` <a class="file" href="${href(t[1])}" target="_blank" rel="noopener">open</a>` : ""}</li>`; }).join("")}</ul>`;
+    return `<li><label><input type="checkbox" data-task="${id}" ${on ? "checked" : ""}> <span>${esc(t[0])}</span></label>${t[1] ? (t[1].startsWith("#") ? ` <a class="file" href="${t[1]}">go</a>` : ` <a class="file" href="${href(t[1])}" target="_blank" rel="noopener">open</a>`) : ""}</li>`; }).join("")}</ul>`;
 }
 
 // ---- Learn (lesson) ----
@@ -876,7 +896,7 @@ const DRILLS = {
   kana: ["Kana look-alikes", "シ/ツ, ソ/ン, ぬ/め, わ/ね/れ… plus katakana loanword reading."],
   say: ["Say it (speaking)", "Read a word or phrase aloud. The app listens and checks it, or you record yourself and compare with the model."],
   pitch: ["Pitch accent (speaking)", "Say a word and see your voice's pitch drawn over its high/low pattern. Every rise and fall is checked."],
-  jlisten: ["JLPT listening (聴解)", "The four N5 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
+  jlisten: ["JLPT listening (聴解)", "The four N5/N4 listening question types with conversations, played once like the real exam. Practise one type, or take the timed listening mock."]
 };
 const DRILL_VIEWS = {};
 let DR = null;
@@ -932,6 +952,11 @@ const CONJ_RULE = {
   masu: "godan: u→i + ます · ru: る→ます · します · きます", pot: "godan: u→e + る (書ける) · ru: られる · する→できる · くる→こられる",
   vol: "godan: u→o + う (行こう) · ru: よう · しよう · こよう", ba: "godan: u→e + ば · ru: れば · すれば · くれば",
   pass: "godan: u→a + れる · ru: られる · される · こられる", caus: "godan: u→a + せる · ru: させる · する→させる · こさせる",
+  cpass: "causative + られる: godan u→a + せられる (short: u→a + される, not after す) · ru: させられる · させられる · こさせられる",
+  imp: "godan: u→e (行け, 書け) · ru: る→ろ (食べろ) · する→しろ · くる→こい · くれる→くれ. Blunt: signs, sports, angry parents",
+  proh: "dictionary form + な: 行くな (don't go). Blunt, like the command form",
+  hon: "Special verbs: いらっしゃる (行く/来る/いる), めしあがる, おっしゃる, なさる, ごらんになる, くださる, ご存じ · others: お + ます-stem + になる (お読みになる) · する-nouns: 〜なさる",
+  hum: "Special verbs: まいる, おる, いただく, もうす, いたす, はいけんする, うかがう, さしあげる, お目にかかる · others: お + ます-stem + する (お待ちする) · する-nouns: 〜いたす / ご〜する",
   i: "い-adj: drop い → くない / かった / くなかった / くて / く · いい→よ-", na: "な-adj: じゃない / だった / じゃなかった / で / に / な+noun"
 };
 const CLS_NAME = { ru: "る-verb (ichidan)", u: "う-verb (godan)", iku: "う-verb (行く: special て/た)", aru: "う-verb (ある: negative ない)", suru: "irregular (する)", kuru: "irregular (くる)", i: "い-adjective", na: "な-adjective" };
@@ -940,7 +965,7 @@ DRILL_VIEWS.conj = focus => {
   if (focus && !CONJ.VFORMS[focus] && !CONJ.AFORMS[focus]) focus = null; // #drills/conj/te practises one form (a weak spot)
   if (!DR || DR.name !== "conj" || DR.focus !== (focus || null)) {
     let pool = conjWords().filter(w => (w.kind === "v" ? opt.verbs : opt.adjs)); if (!pool.length) pool = conjWords();
-    if (focus) pool = conjWords().filter(w => (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[focus]);
+    if (focus) pool = conjWords().filter(w => (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[focus] && (w.kind === "v" ? CONJ.verb(w.v, w.cls, focus) : CONJ.adj(w.v, w.cls, focus)));
     let w, f, ans;
     for (let k = 0; k < 40 && !ans; k++) {
       w = rnd(pool);
@@ -950,7 +975,7 @@ DRILL_VIEWS.conj = focus => {
     DR = { name: "conj", focus: focus || null, w, f, ans, disp: wordDisplay(w.v, w.kind === "v"), label: (w.kind === "v" ? CONJ.VFORMS : CONJ.AFORMS)[f][0] };
   }
   const q = DR;
-  const opts = DR.focus ? `<div class="note small">Focus practice: <b>${esc(q.label)}</b> only. <a href="#drills/conj">Back to all forms</a></div>` : `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional)</label></div>`;
+  const opts = DR.focus ? `<div class="note small">Focus practice: <b>${esc(q.label)}</b> only. <a href="#drills/conj">Back to all forms</a></div>` : `<div class="pills small"><label class="chk"><input type="checkbox" data-copt="verbs" ${opt.verbs ? "checked" : ""}> verbs</label><label class="chk"><input type="checkbox" data-copt="adjs" ${opt.adjs ? "checked" : ""}> adjectives</label><label class="chk"><input type="checkbox" data-copt="adv" ${opt.adv ? "checked" : ""}> N4 forms (potential, passive, causative, ば/たら, volitional, command, keigo)</label></div>`;
   const ruleKey = q.w.kind === "a" ? q.w.cls : ({ tara: "ta", nakatta: "nai", masen: "masu", mashita: "masu", masendeshita: "masu", want: "masu" }[q.f] || q.f);
   drillShell("conj", `<div class="front"><div class="jp huge2">${esc(q.disp.w)}</div><div class="jp">${q.disp.w !== q.w.v ? esc(q.w.v) : ""} ${sayBtn(q.w.v)}</div><div class="muted small">${esc(q.disp.e)}</div>
      <div class="target">→ <b>${esc(q.label)}</b></div></div>
@@ -1465,10 +1490,19 @@ const EXAM_N5 = [
     ["文章の文法", "Grammar in a short text", 4, "#drills/read", "Reading"], ["内容理解（短文）", "Short passages (~80 characters)", 2, "#drills/read", "Reading"], ["内容理解（中文）", "Mid-length passage (~250 characters)", 2, "#drills/read", "Reading"], ["情報検索", "Find information in a notice or timetable", 1, "#drills/num", "Numbers & time"]]],
   ["聴解", 30, [["課題理解", "Listen and decide what the person will do next", 7, "#drills/sent/listen", "Listening sentences"], ["ポイント理解", "Listen for one specific point (time, place, reason)", 6, "#drills/num/listen", "Numbers: listen"],
     ["発話表現", "Look at a picture: what do you say?", 5, "#drills/phrases", "Survival phrases"], ["即時応答", "Hear a short line, pick the right reply", 6, "#drills/phrases/quiz", "Phrases quiz"]]]];
+// N4 parts (approximate counts from the current format; check jlpt.jp)
+const EXAM_N4 = [
+  ["言語知識（文字・語彙）", 25, [["漢字読み", "Kanji reading: pick the reading of an underlined word", 7, "#test", "N4 mock: reading questions"], ["表記", "Orthography: pick the kanji for a word in hiragana", 5, "#drills/write/words", "Writing → Words"],
+    ["文脈規定", "Fill the blank with the right word", 8, "#today", "daily vocab reviews"], ["言い換え類義", "Pick the sentence that means the same", 4, "#drills/sent", "Sentence reading"], ["用法", "Pick the sentence that uses the word correctly", 4, "#browse/vocab/4", "N4 words with examples"]]],
+  ["言語知識（文法）・読解", 55, [["文法形式の判断", "Grammar fill-in: conditionals, passive/causative, keigo, giving and receiving", 13, "#browse/grammar/4", "N4 grammar cards"], ["文の組み立て", "Sentence order: which word goes in ★", 4, "#drills/order", "Sentence order"],
+    ["文章の文法", "Grammar in a short text", 4, "#drills/read", "Reading"], ["内容理解（短文）", "Short passages (~100–200 characters): notes, emails, notices", 3, "#drills/read", "Reading"], ["内容理解（中文）", "Mid-length passage (~450 characters)", 3, "#drills/read", "Reading"], ["情報検索", "Find information in a notice, schedule or price list", 2, "#drills/read", "Reading (notices)"]]],
+  ["聴解", 35, [["課題理解", "Listen and decide what the person will do first", 8, "#drills/jlisten", "JLPT listening"], ["ポイント理解", "Listen for the reason, time or detail; plans often change mid-conversation", 7, "#drills/jlisten", "JLPT listening"],
+    ["発話表現", "Look at a picture: what do you say? (requests, offers, keigo)", 5, "#drills/jlisten", "JLPT listening"], ["即時応答", "Hear a short line, pick the right reply (casual and keigo)", 8, "#drills/jlisten", "JLPT listening"]]]];
+const EXAM_PARTS = { 5: EXAM_N5, 4: EXAM_N4 };
 function examFormatHTML(lv) {
   const scoring = `<p class="small">Scores are scaled, not raw: <b>${esc(LV[lv].pass)}</b>. You need the total <i>and</i> every section minimum, so a strong section can't save a very weak one.</p>`;
-  if (lv !== 5) return `<p class="small">${LV[lv].secs.map(x => `<b>${x[0]}</b> ${x[1]} min`).join(" · ")}</p>${scoring}<p class="small muted">Question types are similar to N5 with more of each. Practise with the free samples on jlpt.jp and the 公式問題集 workbook.</p>`;
-  return EXAM_N5.map(([sec, min, parts]) => `<h3>${sec} <span class="muted small">${min} min</span></h3><table class="vt exam">${parts.map(([jp, en, n, h, where]) => `<tr><td class="jp">${jp}</td><td class="small">${esc(en)}</td><td class="small muted">~${n}</td><td class="small"><a href="${h}">${esc(where)}</a></td></tr>`).join("")}</table>`).join("") + scoring +
+  if (!EXAM_PARTS[lv]) return `<p class="small">${LV[lv].secs.map(x => `<b>${x[0]}</b> ${x[1]} min`).join(" · ")}</p>${scoring}<p class="small muted">Question types are similar to N4 with more of each, plus summary listening (概要理解). Practise with the free samples on jlpt.jp and the 公式問題集 workbook.</p>`;
+  return EXAM_PARTS[lv].map(([sec, min, parts]) => `<h3>${sec} <span class="muted small">${min} min</span></h3><table class="vt exam">${parts.map(([jp, en, n, h, where]) => `<tr><td class="jp">${jp}</td><td class="small">${esc(en)}</td><td class="small muted">~${n}</td><td class="small"><a href="${h}">${esc(where)}</a></td></tr>`).join("")}</table>`).join("") + scoring +
     `<p class="small muted">Answers are multiple choice on a mark sheet. There's no penalty for guessing, so never leave a blank. Listening plays each clip once; take notes.</p>`;
 }
 const OFFICIAL = [["Vocabulary (文字・語彙)", F.V], ["Grammar (文法)", F.G], ["Reading (読解)", F.R], ["Listening (聴解) questions", F.L], ["Answer sheet (正答表)", F.ans], ["Problem booklet (N5-mondai; may overlap with the files above)", F.mondai]];
@@ -1479,7 +1513,7 @@ VIEWS.test = () => {
       ${lv === 5 ? `<button class="tbtn" data-act="test" data-kind="kana"><b>Kana test</b><span>40 random kana · untimed · weeks 1–2 checkpoint</span></button>` : ""}
       <button class="tbtn" data-act="test" data-kind="quick"><b>Quick test</b><span>15 questions from everything you've learned · instant feedback</span></button>
       ${LEVELS.map(l => `<button class="tbtn ${l === lv ? "cur" : ""}" data-act="test" data-kind="full" data-lv="${l}"><b>N${l} full mock${l === lv ? " (your level)" : ""}</b><span>~${l >= 4 ? 45 : 37}${canSpeak() ? "+" : ""} questions: vocab, kanji, grammar${l >= 4 ? ", sentence order" : ""}, reading${canSpeak() ? ", listening" : ""} · ${LV[l].mock} min · results at the end</span></button>`).join("")}
-      <a class="tbtn" href="#drills/jlisten"><b>N5 listening mock (聴解)</b><span>24 questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
+      <a class="tbtn" href="#drills/jlisten"><b>N${lv <= 4 ? 4 : 5} listening mock (聴解)</b><span>${lv <= 4 ? 28 : 24} questions in the four real formats: conversations, situations and quick replies · each clip plays once · scored out of 60</span></a>
     </div>${canSpeak() ? "" : `<p class="small muted">Listening sections need a Japanese voice (see Settings).</p>`}</section>
   <details class="card fold"><summary><h2>How the N${lv} exam works</h2></summary>${examFormatHTML(lv)}</details>
   <section class="card"><h2>Official JLPT N5 sample test</h2>

@@ -232,7 +232,28 @@ const CONJ = (() => {
   const TE = { う: "って", つ: "って", る: "って", む: "んで", ぶ: "んで", ぬ: "んで", く: "いて", ぐ: "いで", す: "して" };
   const stemU = (v, col) => v.slice(0, -1) + ROW[v.slice(-1)][col];
   /** cls: 'ru' | 'u' | 'suru' | 'kuru' | 'iku' | 'aru'. v is the dictionary form in kana (compounds like べんきょうする allowed). Returns array of accepted answers (first = canonical) or null if N/A. */
+  // 敬語: the special verbs every N4 learner meets, plus common お〜になる / お〜する verbs. [honorific, humble]; null = not used.
+  const KEIGO = {
+    いく: [["いらっしゃる", "おいでになる"], ["まいる", "うかがう"]], くる: [["いらっしゃる", "おいでになる", "みえる"], ["まいる", "うかがう"]], いる: [["いらっしゃる", "おいでになる"], ["おる"]],
+    たべる: [["めしあがる"], ["いただく"]], のむ: [["めしあがる"], ["いただく"]], いう: [["おっしゃる"], ["もうす", "もうしあげる"]], する: [["なさる"], ["いたす"]],
+    みる: [["ごらんになる"], ["はいけんする"]], しる: [["ごぞんじだ", "ごぞんじです"], ["ぞんじる", "ぞんじあげる", "ぞんじておる"]], くれる: [["くださる"], null], もらう: [null, ["いただく"]],
+    あげる: [null, ["さしあげる"]], あう: [["おあいになる"], ["おめにかかる"]], きく: [["おききになる"], ["うかがう", "おききする"]], たずねる: [["おたずねになる"], ["うかがう", "おたずねする"]],
+    ねる: [["おやすみになる"], null], きる: [["おめしになる"], null], みせる: [["おみせになる"], ["おめにかける", "おみせする"]], かえる: [["おかえりになる"], null], でかける: [["おでかけになる"], null],
+    よむ: 1, かく: 1, まつ: 1, かす: 1, もつ: 1, つかう: 1, てつだう: 1, おくる: 1, とどける: 1, はなす: 1, おしえる: 1, しらべる: 1, よぶ: 1, わたす: 1, はらう: 1, つたえる: 1, むかえる: 1, かりる: 1
+  };
+  function keigo(v, cls, form) {
+    const k = form === "hon" ? 0 : 1;
+    if (cls === "suru" && v !== "する") { const p = v.slice(0, -2); return k ? [p + "いたす", "ご" + p + "する", "ご" + p + "いたす"] : [p + "なさる", "ご" + p + "なさる", "ご" + p + "になる"]; }
+    const e = KEIGO[v]; if (!e) return null;
+    if (e === 1) { const st = verb(v, cls, "masu")[0].slice(0, -2); return ["お" + st + (k ? "する" : "になる")]; }
+    return e[k];
+  }
   function verb(v, cls, form) {
+    if (form === "hon" || form === "hum") return keigo(v, cls, form);
+    if (cls === "aru" && ["cpass", "imp", "proh"].includes(form)) return null;
+    if (form === "proh") return [v + "な"];
+    if (form === "cpass") { const c = verb(v, cls, "caus"); if (!c) return null; const out = [c[0].slice(0, -1) + "られる"]; if (cls === "u" && !v.endsWith("す")) out.push(stemU(v, 0) + "される"); return out; }
+    if (form === "imp") { if (cls === "suru") return [v.slice(0, -2) + "しろ", v.slice(0, -2) + "せよ"]; if (cls === "kuru") return [v.slice(0, -2) + "こい"]; if (v === "くれる") return ["くれ"]; if (cls === "ru") return [v.slice(0, -1) + "ろ"]; return [stemU(v, 3)]; }
     if (cls === "suru") { const p = v.slice(0, -2); const m = { masu: "します", masen: "しません", mashita: "しました", masendeshita: "しませんでした", te: "して", ta: "した", nai: "しない", nakatta: "しなかった", pot: "できる", vol: "しよう", ba: "すれば", pass: "される", caus: "させる", tara: "したら", dict: "する", want: "したい" }[form]; return m ? [p + m] : null; }
     if (cls === "kuru") { const p = v.slice(0, -2); const m = { masu: "きます", masen: "きません", mashita: "きました", masendeshita: "きませんでした", te: "きて", ta: "きた", nai: "こない", nakatta: "こなかった", pot: ["こられる", "これる"], vol: "こよう", ba: "くれば", pass: "こられる", caus: "こさせる", tara: "きたら", dict: "くる", want: "きたい" }[form]; return m ? [].concat(m).map(x => p + x) : null; }
     const ru = cls === "ru";
@@ -274,7 +295,9 @@ const CONJ = (() => {
   const VFORMS = { // [label, level]
     masu: ["polite ～ます", 5], masen: ["polite negative ～ません", 5], mashita: ["polite past ～ました", 5], masendeshita: ["polite past negative ～ませんでした", 5],
     te: ["て-form", 5], ta: ["た-form (plain past)", 5], nai: ["ない-form (plain negative)", 5], nakatta: ["plain past negative ～なかった", 5], want: ["want to ～たい", 5],
-    pot: ["potential (can do)", 4], vol: ["volitional (let's / I'll)", 4], ba: ["conditional ～ば", 4], tara: ["conditional ～たら", 4], pass: ["passive ～られる", 4], caus: ["causative ～させる", 4]
+    pot: ["potential (can do)", 4], vol: ["volitional (let's / I'll)", 4], ba: ["conditional ～ば", 4], tara: ["conditional ～たら", 4], pass: ["passive ～られる", 4], caus: ["causative ～させる", 4],
+    cpass: ["causative-passive ～させられる (made to do)", 4], imp: ["command form (命令形)", 4], proh: ["prohibition ～な (don't!)", 4],
+    hon: ["honorific 尊敬語 (what a superior does)", 4], hum: ["humble 謙譲語 (what I do, for a superior)", 4]
   };
   const AFORMS = { polite: ["polite ～です", 5], neg: ["plain negative", 5], negpol: ["polite negative", 5], past: ["plain past", 5], pastpol: ["polite past", 5], pastneg: ["plain past negative", 5], te: ["て-form (and…)", 5], adv: ["adverb (～く / ～に)", 5], naru: ["become ～なる", 5] };
   return { verb, adj, VFORMS, AFORMS };

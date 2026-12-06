@@ -63,8 +63,13 @@ function forecastHTML(compact) {
     <p class="small muted">A rough estimate, not a promise: what you know now, what you'll add at your pace over the last 2 weeks, and guessing on the rest (the exam has no penalty for it)${f.mocks ? `, blended with your ${f.mocks} recent mock${f.mocks > 1 ? "s" : ""}` : `. Take a <a href="#test">full mock</a> and the <a href="#drills/jlisten">listening mock</a> to make it more accurate`}. Real JLPT scores are scaled, so expect ±10 points.</p></section>`;
 }
 
-// ---- JLPT-style listening (聴解): the four N5 question types, as a timed mock or as practice ----
+// ---- JLPT-style listening (聴解): the four N5/N4 question types, as a timed mock or as practice ----
 const LPART = { task: ["課題理解", "Task: what will they do?", 7], point: ["ポイント理解", "Point: listen for one detail", 6], utter: ["発話表現", "Utterance: what do you say?", 5], quick: ["即時応答", "Quick response: pick the reply", 6] };
+// N5 uses the N5 set; N4 and above use the N4 set (N3+ add a summary part the app doesn't have yet). Mock sizes follow the real tests.
+const lvListen = () => (L() >= 5 ? 5 : 4);
+const LSET = () => (lvListen() === 5 ? LISTENING : LISTENING4);
+const LCOUNT = { 5: { task: 7, point: 6, utter: 5, quick: 6 }, 4: { task: 8, point: 7, utter: 5, quick: 8 } };
+const lmTotal = () => Object.values(LCOUNT[lvListen()]).reduce((a, b) => a + b, 0);
 const LPITCH = { F: 1.25, M: 0.8, N: 1 };
 const LNUM = ["いち", "に", "さん", "よん"];
 let LM = null;
@@ -75,8 +80,8 @@ function lmQuestion(part, it) {
 ACTS.lmStart = d => {
   if (!canSpeak()) return alert("Listening needs a Japanese voice. Settings explains how to install one.");
   const parts = d.part ? [d.part] : Object.keys(LPART);
-  const qs = parts.flatMap(p => pick(LISTENING[p], d.part ? 5 : LPART[p][2]).map(it => lmQuestion(p, it)));
-  LM = { mode: d.part ? "practice" : "exam", qs, i: 0, picks: [], token: 0, phase: "play", start: Date.now(), seen: {} };
+  const qs = parts.flatMap(p => pick(LSET()[p], d.part ? 5 : LCOUNT[lvListen()][p]).map(it => lmQuestion(p, it)));
+  LM = { lv: lvListen(), mode: d.part ? "practice" : "exam", qs, i: 0, picks: [], token: 0, phase: "play", start: Date.now(), seen: {} };
   go("#lmock");
 };
 const lmAlive = tok => LM && LM.token === tok && location.hash === "#lmock";
@@ -134,7 +139,8 @@ function lmFinish() {
   speechSynthesis.cancel(); LM.token++;
   const secs = {}; LM.qs.forEach((q, i) => { const k = "聴解・" + LPART[q.part][0], s = (secs[k] = secs[k] || [0, 0]); s[1]++; if (LM.picks[i] === q.ans) s[0]++; });
   const ok = Object.values(secs).reduce((a, s) => a + s[0], 0), n = LM.qs.length, scaled = Math.round((60 * ok) / n);
-  if (LM.mode === "exam") { S.tests.push({ id: Date.now(), date: today(), kind: "listening", lv: 5, sections: secs, pct: pct(ok, n), mins: Math.round((Date.now() - LM.start) / 60000) }); imLog("a", (Date.now() - LM.start) / 1000); save(); fx("done"); }
+  const T0lv = LM.lv || 5;
+  if (LM.mode === "exam") { S.tests.push({ id: Date.now(), date: today(), kind: "listening", lv: T0lv, sections: secs, pct: pct(ok, n), mins: Math.round((Date.now() - LM.start) / 60000) }); imLog("a", (Date.now() - LM.start) / 1000); save(); fx("done"); }
   const T = LM; LM = null;
   const wrong = T.qs.map((q, i) => [q, i]).filter(([q, i]) => T.picks[i] !== q.ans);
   app().innerHTML = `<section class="card"><h2>${T.mode === "exam" ? `Listening: ${scaled}/60` : `${ok}/${n} right`}</h2>
@@ -154,13 +160,14 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Enter" && LM.mode === "practice" && LM.picks[LM.i] !== undefined) ACTS.lmNext();
 });
 DRILL_VIEWS.jlisten = () => {
-  const last = S.tests.filter(t => t.kind === "listening").slice(-3).reverse();
+  const lv = lvListen(), c = LCOUNT[lv], last = S.tests.filter(t => t.kind === "listening" && (t.lv || 5) === lv).slice(-3).reverse();
   drillShell("jlisten", `${canSpeak() ? "" : noVoice()}
-    <p class="small">The N5 listening section has four kinds of question. You hear each conversation <b>once</b>; in parts 3 and 4 even the choices are only spoken, never printed. Women and men are told apart by voice pitch.</p>
-    <div class="tests"><button class="tbtn cur" data-act="lmStart"><b>Listening mock</b><span>24 questions like the real exam (7 + 6 + 5 + 6), about 15 minutes · no replays · 12 seconds to answer · scored out of 60</span></button>
+    <p class="small">The N${lv} listening section has four kinds of question. You hear each conversation <b>once</b>; in parts 3 and 4 even the choices are only spoken, never printed. Women and men are told apart by voice pitch.${lv === 4 ? " N4 conversations are longer and use casual speech and keigo; listen for the change of plan near the end." : ""}</p>
+    ${L() < 4 ? `<p class="small muted">There's no N${L()} set yet, so this uses the N4 questions. N${L()} also has a summary part (概要理解).</p>` : ""}
+    <div class="tests"><button class="tbtn cur" data-act="lmStart"><b>N${lv} listening mock</b><span>${lmTotal()} questions like the real exam (${c.task} + ${c.point} + ${c.utter} + ${c.quick}), about ${lv === 5 ? 15 : 20} minutes · no replays · 12 seconds to answer · scored out of 60</span></button>
     ${Object.entries(LPART).map(([k, [jp, en]]) => `<button class="tbtn" data-act="lmStart" data-part="${k}"><b><span class="jp">${jp}</span> · ${esc(en)}</b><span>Practice: 5 questions, replay as often as you like, transcript and translation after each</span></button>`).join("")}</div>
     ${last.length ? `<h3>Recent mocks</h3><table class="vt">${last.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${Math.round(t.pct * 0.6)}/60</td><td>${bar(t.pct)}</td></tr>`).join("")}</table>` : ""}
-    <p class="small muted">Questions written for this app in the format of the official N5 samples. For the real thing, the official sample audio is under <a href="#test">Test</a>.</p>`);
+    <p class="small muted">Questions written for this app in the format of the official N${lv} samples. For the real thing, the official sample audio is under <a href="#test">Test</a>.</p>`);
 };
 
 // ---- Import your own cards from a spreadsheet or Anki, and export them ----
